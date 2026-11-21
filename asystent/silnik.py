@@ -71,6 +71,7 @@ DOMYSLNE = {
     "co_ile_s": 2,
     "auto_kraj": True,         # poprawny kraj odczytywany z mapy wyniku
     "porady": False,           # porady i wskazówki GeoMeta w lekcji (wyłączone = tylko to, co rozpoznał program)
+    "flaga_kraju": False,      # kraj z flagi w pasku wyniku (wyłączone: kraj wynika z mapy, jak dotąd)
     "w_tle": True,             # analiza widoków w tle w trakcie rundy (lekcja po rundzie jest wtedy gotowa od razu)
     "kompakt": True,           # mała belka z typami w trakcie rundy
     "okno": "",                # zapamiętane położenie i rozmiar okienka

@@ -278,10 +278,11 @@ def _odleglosc_z_paska_ocr(rgb, czyt):
         return None
 
 
-def odczytaj(img, typy_modelu: list[str] | None = None) -> dict | None:
-    """Jak _odczytaj, ale pilnuje, żeby w tym samym czasie nie działała analiza w tle."""
+def odczytaj(img, typy_modelu: list[str] | None = None, z_flagi: bool = False) -> dict | None:
+    """Jak _odczytaj, ale pilnuje, żeby w tym samym czasie nie działała analiza w tle.
+    z_flagi: czy kraj brać z flagi w dolnym pasku (domyślnie nie — kraj wynika z mapy, tak jak dotąd)."""
     with silnik_lokalny._gpu:
-        return _odczytaj(img, typy_modelu)
+        return _odczytaj(img, typy_modelu, z_flagi)
 
 
 _duze: dict = {}
@@ -331,14 +332,14 @@ def _duze_miasto(odczyty, typy_modelu: list[str]):
     return None
 
 
-def _odczytaj(img, typy_modelu: list[str] | None = None) -> dict | None:
-    """Kolejno: flaga kraju z dolnego paska (nowszy układ — gra sama podaje kraj), dokładne dopasowanie mapy po nazwach
-    miejscowości, a gdy strzał był blisko i mapa pokazuje ulice — nazwa dużego miasta w napisach."""
+def _odczytaj(img, typy_modelu: list[str] | None = None, z_flagi: bool = False) -> dict | None:
+    """Dokładne dopasowanie mapy po nazwach miejscowości, a gdy strzał był blisko i mapa pokazuje ulice — nazwa dużego miasta
+    w napisach. Opcjonalnie (z_flagi) kraj z flagi w dolnym pasku nowszego układu."""
     typy_modelu = typy_modelu or []
     wynik = _odczytaj_z_ulozenia(img, typy_modelu)
     fl = None
     try:
-        if silnik.pasek_wyniku(img):
+        if z_flagi and silnik.pasek_wyniku(img):
             import flaga_paska
             fl = flaga_paska.flaga(img.convert("RGB"))
             if fl:

@@ -703,7 +703,7 @@ class Asystent:
                 wynik = zlapane[-1]      # najpóźniejszy: mapa już stoi, widać pinezkę i odległość
                 silnik.log(f"zrzutów wyniku: {len(zlapane)}, do odczytu biorę {'późniejszy' if len(zlapane) > 1 else 'pierwszy'}")
             try:
-                odczyt = wynik_mapa.odczytaj(wynik, [t["kod"] for t in typy]) if self.cfg.get("auto_kraj", True) and silnik_lokalny.napisy_dostepne() else None
+                odczyt = wynik_mapa.odczytaj(wynik, [t["kod"] for t in typy], bool(self.cfg.get("flaga_kraju", False))) if self.cfg.get("auto_kraj", True) and silnik_lokalny.napisy_dostepne() else None
             except Exception:
                 silnik.log("BŁĄD odczytu mapy wyniku", blad=True)
                 odczyt = None
@@ -887,6 +887,8 @@ class Asystent:
         ttk.Checkbutton(ramka, text="Analizuj widoki w tle w trakcie rundy (szybsza lekcja; karta pracuje też podczas gry)", variable=w_tle).pack(anchor="w")
         auto_kraj = tk.BooleanVar(value=bool(self.cfg.get("auto_kraj", True)))
         ttk.Checkbutton(ramka, text="Sam odczytuj poprawny kraj z mapy wyniku", variable=auto_kraj).pack(anchor="w")
+        flaga_kraju = tk.BooleanVar(value=bool(self.cfg.get("flaga_kraju", False)))
+        ttk.Checkbutton(ramka, text="Kraj bierz z flagi w pasku wyniku, gdy jest (zamiast z mapy)", variable=flaga_kraju).pack(anchor="w")
         monitor = pole("Numer monitora z grą (1 = główny):", self.cfg.get("monitor", 1))
         url = pole("Adres twojej strony GeoMeta (do synchronizacji, opcjonalnie):", self.cfg.get("sync_url", ""))
         token = pole("Token synchronizacji (z panelu Cloudflare, opcjonalnie):", self.cfg.get("sync_token", ""), True)
@@ -895,7 +897,7 @@ class Asystent:
 
         def zapisz():
             self.cfg.update(tryb=tryby[tryb.get()], api_key=klucz.get().strip(), model=nazwy[model.get()], sync_url=url.get().strip().rstrip("/"),
-                            sync_token=token.get().strip(), co_ile_s=int(odstep.get()), auto_kraj=bool(auto_kraj.get()), porady=bool(porady_zm.get()), w_tle=bool(w_tle.get()))
+                            sync_token=token.get().strip(), co_ile_s=int(odstep.get()), auto_kraj=bool(auto_kraj.get()), porady=bool(porady_zm.get()), w_tle=bool(w_tle.get()), flaga_kraju=bool(flaga_kraju.get()))
             wybrane = [self._wartosc_skrotu(zm.get()) for zm in skroty.values()]
             if len({w for w in wybrane if w}) < len([w for w in wybrane if w]):
                 messagebox.showwarning("GeoMeta", "Każda akcja musi mieć inny skrót.")
