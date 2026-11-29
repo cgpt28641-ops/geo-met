@@ -31,6 +31,7 @@ SKROTY = {**{f"F{i}": f"f{i}" for i in range(1, 13)},
           "Mysz: boczny 1 (wstecz)": "mysz:x", "Mysz: boczny 2 (dalej)": "mysz:x2", "Mysz: środkowy (kółko)": "mysz:middle",
           "Insert": "insert", "Home": "home", "End": "end", "Page Up": "page up", "Page Down": "page down", "Pause": "pause", "Brak": ""}
 KOLOR_SZARY = "#95a0b8"
+WERSJA = "29.11"
 
 
 class Asystent:
@@ -59,7 +60,8 @@ class Asystent:
         self.okno_rundy = None
 
         self.root = tk.Tk()
-        self.root.title("GeoMeta Asystent")
+        # wersja i folder danych w tytule okna — od razu widać, która kopia programu działa i gdzie zapisuje
+        self.root.title(f"GeoMeta Asystent · wersja {WERSJA} · dane: {silnik.katalog_aplikacji()}")
         self.root.attributes("-topmost", True)
         try:
             self.root.attributes("-alpha", 0.93)
