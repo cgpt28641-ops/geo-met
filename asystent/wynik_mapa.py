@@ -134,14 +134,15 @@ _baza: dict = {}
 _surowa: dict = {}
 
 
-def miasta_w_okolicy(lat: float, lon: float, ile: int = 6, dlat: float = 1.4, dlon: float = 2.0) -> list[dict]:
+def miasta_w_okolicy(lat: float, lon: float, ile: int = 7, dlat: float = 2.5, dlon: float = 3.8) -> list[dict]:
     """Największe miejscowości w pobliżu punktu (do orientacji na przybliżonej mapie w okienku)."""
     baza_miast()
     if not _surowa:
         return []
     wybrane = []     # lista w bazie jest ułożona od największych miast
     for i, (_, la, lo) in enumerate(_surowa["m"]):
-        if abs(la - lat) <= dlat and abs(lo - lon) <= dlon and all(abs(la - w[1]) + abs(lo - w[2]) > 0.35 for w in wybrane):
+        # największe miasta w kadrze, rozrzucone (nie obok siebie) i nie tuż przy samym punkcie, żeby podpisy się nie zlewały
+        if abs(la - lat) <= dlat and abs(lo - lon) <= dlon and abs(la - lat) + abs(lo - lon) > 0.6 and all(abs(la - w[1]) + abs(lo - w[2]) > 1.2 for w in wybrane):
             wybrane.append((i, la, lo))
             if len(wybrane) >= ile:
                 break

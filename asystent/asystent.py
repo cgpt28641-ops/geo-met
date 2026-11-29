@@ -31,7 +31,8 @@ SKROTY = {**{f"F{i}": f"f{i}" for i in range(1, 13)},
           "Mysz: boczny 1 (wstecz)": "mysz:x", "Mysz: boczny 2 (dalej)": "mysz:x2", "Mysz: środkowy (kółko)": "mysz:middle",
           "Insert": "insert", "Home": "home", "End": "end", "Page Up": "page up", "Page Down": "page down", "Pause": "pause", "Brak": ""}
 KOLOR_SZARY = "#95a0b8"
-WERSJA = "29.11"
+KOLOR_KARTY = "#16203a"
+WERSJA = "29.11b"
 
 
 class Asystent:
@@ -112,30 +113,47 @@ class Asystent:
         tk.Label(gora, text="🌍 GeoMeta", fg=KOLOR_AKCENT, bg=KOLOR_TLA, font=("Segoe UI", 12, "bold")).pack(side="left")
         self.lbl_tryb = tk.Label(gora, fg=KOLOR_SZARY, bg=KOLOR_TLA, font=("Segoe UI", 9))
         self.lbl_tryb.pack(side="left", padx=8)
-        tk.Button(gora, text="⚙", command=self.ustawienia, bg=KOLOR_TLA, fg=KOLOR_TEKSTU, bd=0, font=("Segoe UI", 11)).pack(side="right")
-        tk.Button(gora, text="📄", command=self._otworz_log, bg=KOLOR_TLA, fg=KOLOR_TEKSTU, bd=0, font=("Segoe UI", 11)).pack(side="right")
-        tk.Button(gora, text="📊", command=self.raport, bg=KOLOR_TLA, fg=KOLOR_TEKSTU, bd=0, font=("Segoe UI", 11)).pack(side="right")
-        tk.Button(gora, text="↕", command=lambda: self.ustaw_widok(not self.pelny_widok), bg=KOLOR_TLA, fg=KOLOR_TEKSTU, bd=0, font=("Segoe UI", 11)).pack(side="right")
+        tk.Button(gora, text="⚙", command=self.ustawienia, bg=KOLOR_TLA, fg=KOLOR_TEKSTU, bd=0, relief="flat", highlightthickness=0, activebackground="#1c2740", activeforeground="#ffffff", cursor="hand2", font=("Segoe UI", 11)).pack(side="right")
+        tk.Button(gora, text="📄", command=self._otworz_log, bg=KOLOR_TLA, fg=KOLOR_TEKSTU, bd=0, relief="flat", highlightthickness=0, activebackground="#1c2740", activeforeground="#ffffff", cursor="hand2", font=("Segoe UI", 11)).pack(side="right")
+        tk.Button(gora, text="📊", command=self.raport, bg=KOLOR_TLA, fg=KOLOR_TEKSTU, bd=0, relief="flat", highlightthickness=0, activebackground="#1c2740", activeforeground="#ffffff", cursor="hand2", font=("Segoe UI", 11)).pack(side="right")
+        tk.Button(gora, text="↕", command=lambda: self.ustaw_widok(not self.pelny_widok), bg=KOLOR_TLA, fg=KOLOR_TEKSTU, bd=0, relief="flat", highlightthickness=0, activebackground="#1c2740", activeforeground="#ffffff", cursor="hand2", font=("Segoe UI", 11)).pack(side="right")
 
-        self.txt = tk.Text(self.root, bg="#18223a", fg=KOLOR_TEKSTU, wrap="word", bd=0, padx=10, pady=8,
-                           font=("Segoe UI", 10), height=10, insertbackground=KOLOR_TEKSTU)
+        self.txt = tk.Text(self.root, bg=KOLOR_KARTY, fg=KOLOR_TEKSTU, wrap="word", bd=0, padx=12, pady=10, spacing1=1, spacing3=2,
+                           font=("Segoe UI", 10), height=10, insertbackground=KOLOR_TEKSTU, highlightthickness=0)
         self.txt.pack(fill="both", expand=True, padx=10)
-        self.txt.tag_configure("b", font=("Segoe UI", 10, "bold"))
-        self.txt.tag_configure("akc", foreground=KOLOR_AKCENT, font=("Segoe UI", 11, "bold"))
+        self.txt.tag_configure("b", font=("Segoe UI", 10, "bold"), foreground="#ffffff", spacing1=6)
+        self.txt.tag_configure("akc", foreground=KOLOR_AKCENT, font=("Segoe UI", 12, "bold"))
         self.txt.tag_configure("szary", foreground=KOLOR_SZARY)
 
-        self.belka = tk.Label(self.root, text="", anchor="w", justify="left", bg=KOLOR_TLA, fg=KOLOR_AKCENT, font=("Segoe UI", 10, "bold"), wraplength=370)
-        self.belka.pack(fill="x", padx=10, pady=(4, 0))
-        self.plotno = tk.Canvas(self.root, height=190, bg=mapa.TLO, highlightthickness=0)
-        self.plotno.pack(fill="x", padx=10, pady=(6, 0))
+        # nagłówek wyniku (kraj z lekcji) i paski trzech typów modelu
+        self.belka = tk.Label(self.root, text="", anchor="w", justify="left", bg=KOLOR_TLA, fg=KOLOR_AKCENT, font=("Segoe UI", 11, "bold"), wraplength=420)
+        self.belka.pack(fill="x", padx=12, pady=(6, 0))
+        self.paski = tk.Canvas(self.root, height=1, bg=KOLOR_TLA, highlightthickness=0)
+        self.paski.pack(fill="x", padx=10, pady=(2, 0))
+        self.ostatnie_typy = None
+        self.paski.bind("<Configure>", lambda e: self.pokaz_typy(*self.ostatnie_typy) if self.ostatnie_typy else None)
+
+        # mapy: duża dla pierwszego typu (albo poprawnego miejsca) i dwie małe po prawej dla drugiego i trzeciego typu
+        self.ramka_map = tk.Frame(self.root, bg=KOLOR_TLA)
+        self.ramka_map.pack(fill="x", padx=10, pady=(6, 0))
+        self.prawa = tk.Frame(self.ramka_map, bg=KOLOR_TLA)
+        self.plotna_male = []
+        for i in range(2):
+            c = tk.Canvas(self.prawa, width=150, height=102, bg=mapa.TLO, highlightthickness=0)
+            c.pack(pady=(0, 6) if i == 0 else 0)
+            self.plotna_male.append(c)
+        self.plotno = tk.Canvas(self.ramka_map, height=210, bg=mapa.TLO, highlightthickness=0)
+        self.plotno.pack(side="left", fill="x", expand=True)
         self.ostatnia_mapa = None
         self.plotno.bind("<Configure>", lambda e: self.rysuj_mape(*self.ostatnia_mapa) if self.ostatnia_mapa else None)
 
         dol = tk.Frame(self.root, bg=KOLOR_TLA)
         dol.pack(fill="x", padx=10, pady=8)
-        self.btn_analiza = tk.Button(dol, text="🔍 Analiza", command=self.analiza)
+        styl = dict(bd=0, relief="flat", padx=12, pady=5, font=("Segoe UI", 9, "bold"), cursor="hand2", fg="#ffffff",
+                    activeforeground="#ffffff", disabledforeground="#6b7690")
+        self.btn_analiza = tk.Button(dol, text="🔍 Analiza", command=self.analiza, bg="#17804f", activebackground="#1c9a60", **styl)
         self.btn_analiza.pack(side="left")
-        tk.Button(dol, text="🏁 Koniec rundy", command=self.koniec_rundy).pack(side="left", padx=6)
+        tk.Button(dol, text="🏁 Koniec rundy", command=self.koniec_rundy, bg="#2b3a5c", activebackground="#36487a", **styl).pack(side="left", padx=6)
         self.lbl_koszt = tk.Label(dol, fg=KOLOR_SZARY, bg=KOLOR_TLA, font=("Segoe UI", 8))
         self.lbl_koszt.pack(side="right")
         self.lbl_koszt.bind("<Button-1>", lambda _: self._otworz_pamiec())   # klik otwiera plik z zapisem pamięci karty
@@ -155,7 +173,7 @@ class Asystent:
             else:
                 self.wys_pelna = max(360, self.root.winfo_height())
                 self.txt.pack_forget()
-                self.root.geometry(f"{szer}x330")
+                self.root.geometry(f"{szer}x440")
             self.pelny_widok = pelny
         except Exception:
             pass
@@ -172,28 +190,127 @@ class Asystent:
             pass
         self.root.destroy()
 
-    def rysuj_mape(self, kody: list, punkty: list) -> None:
-        """Zaznacza na mapie typowane kraje (zielone, od najmocniejszego), region (pomarańczowy) i miasta (czerwone)."""
-        self.ostatnia_mapa = (kody, punkty)
+    def pokaz_typy(self, typy: list, poprawny: str | None = None) -> None:
+        """Trzy typy modelu jako paski z procentami. poprawny: kod kraju z lekcji — jego pasek jest zielony, pozostałe szare."""
+        self.ostatnie_typy = (typy, poprawny)
+        c = self.paski
         try:
-            szer, wys = max(200, self.plotno.winfo_width()), max(120, self.plotno.winfo_height())
-            p = mapa.plan(kody, punkty, szer, wys)
-            self.plotno.delete("all")
+            c.delete("all")
+            typy = (typy or [])[:3]
+            if not typy:
+                c.config(height=1)
+                return
+            c.config(height=24 * len(typy) + 4)
+            szer = max(220, c.winfo_width())
+            x0, x1 = int(szer * 0.47), szer - 50
+            for i, t in enumerate(typy):
+                y = 2 + i * 24
+                kolor = mapa.KOLORY[min(i, 2)]
+                if poprawny:
+                    kolor = KOLOR_AKCENT if t["kod"] == poprawny else "#51607f"
+                nazwa = t["kraj"] if len(t["kraj"]) <= 22 else t["kraj"][:21] + "…"
+                c.create_text(4, y + 10, text=f"{i + 1}. {nazwa}", anchor="w", fill=KOLOR_TEKSTU, font=("Segoe UI", 10, "bold" if i == 0 else "normal"))
+                c.create_rectangle(x0, y + 4, x1, y + 16, fill="#1c2740", outline="")
+                c.create_rectangle(x0, y + 4, x0 + max(3, int((x1 - x0) * t["pewnosc"] / 100)), y + 16, fill=kolor, outline="")
+                c.create_text(szer - 4, y + 10, text=f"{t['pewnosc']}%", anchor="e", fill=KOLOR_TEKSTU, font=("Segoe UI", 10, "bold"))
+        except Exception:
+            silnik.log("BŁĄD rysowania pasków typów", blad=True)
+
+    def _rysuj_na(self, plotno, kody: list, punkty: list, kolory: list | None, podpis: str, maly: bool = False, szeroko: bool = False) -> None:
+        """Rysuje jedną mapę na wskazanym płótnie."""
+        try:
+            plotno.update_idletasks()
+            szer, wys = max(120, plotno.winfo_width()), max(80, plotno.winfo_height())
+            p = mapa.plan(kody, punkty, szer, wys, kolory, szeroko)
+            plotno.delete("all")
             for wsp, kolor in p["wielokaty"]:
                 if len(wsp) >= 6:
-                    self.plotno.create_polygon(wsp, fill=kolor, outline=mapa.KRAWEDZ, width=1)
-            for x, y, napis, kolor, dy, tlo in sorted(p["znaczniki"], key=lambda z: not z[5]):   # miasta w tle rysowane pod spodem
-                if tlo:     # miasta do orientacji: mała szara kropka i cienki podpis
-                    self.plotno.create_oval(x - 2, y - 2, x + 2, y + 2, fill=kolor, outline="")
-                    if napis:
-                        self.plotno.create_text(x + 5, y, text=napis, anchor="w", fill=kolor, font=("Segoe UI", 7))
-                    continue
-                self.plotno.create_oval(x - 5, y - 5, x + 5, y + 5, fill=kolor, outline="white", width=2)
-                if napis:
-                    self.plotno.create_text(x + 8, y + dy, text=napis, anchor="w", fill="white", font=("Segoe UI", 8, "bold"))
+                    plotno.create_polygon(wsp, fill=kolor, outline=mapa.KRAWEDZ, width=1)
+            zajete = []          # prostokąty już narysowanych podpisów — kolejny podpis, który by na nie nachodził, pomijamy
+
+            def napisz(x, y, tekst, kotwica, kolor, czcionka):
+                t = plotno.create_text(x, y, text=tekst, anchor=kotwica, fill=kolor, font=czcionka)
+                x0, y0, x1, y1 = plotno.bbox(t)
+                if x0 < 0 or x1 > szer or any(x0 < b[2] and b[0] < x1 and y0 < b[3] and b[1] < y1 for b in zajete):
+                    plotno.delete(t)
+                    return
+                zajete.append((x0 - 2, y0 - 1, x1 + 2, y1 + 1))
+            if podpis:
+                zajete.append((0, 0, 9 * len(podpis) + 14, 24))      # miejsce na podpis mapy w rogu
+            glowne = [z for z in p["znaczniki"] if not z[5]]
+            miasta = [z for z in p["znaczniki"] if z[5] is True]
+            regiony = [z for z in p["znaczniki"] if z[5] == 2 and z[5] is not True]
+            for x, y, napis, kolor, dy, _ in glowne:                 # najpierw najważniejsze: poprawne miejsce, region, miasto z napisu
+                w_lewo = x > szer * 0.62          # przy prawej krawędzi podpis idzie w lewo od kropki, żeby się nie ucinał
+                r = 4 if maly else 6
+                plotno.create_oval(x - r, y - r, x + r, y + r, fill=kolor, outline="white", width=2)
+                zajete.append((x - r - 2, y - r - 2, x + r + 2, y + r + 2))
+                if napis and not maly:
+                    napisz(x - 11 if w_lewo else x + 11, y, napis, "e" if w_lewo else "w", "#ffffff", ("Segoe UI", 9, "bold"))
+            for x, y, napis, kolor, dy, _ in miasta:                 # miasta do orientacji: mała jasna kropka i podpis
+                plotno.create_oval(x - 2, y - 2, x + 2, y + 2, fill="#ffffff", outline="")
+                if napis and not maly:
+                    w_lewo = x > szer * 0.62
+                    napisz(x - 5 if w_lewo else x + 5, y, napis, "e" if w_lewo else "w", "#e6ecf7", ("Segoe UI", 8))
+            for x, y, napis, kolor, dy, _ in regiony:                # nazwy regionów (stanów, województw) jako tło
+                if napis and not maly and 0 < x < szer and 0 < y < wys:
+                    napisz(x, y, napis.upper(), "center", "#8fd9b3", ("Segoe UI", 7, "bold"))
+            if podpis:      # podpis mapy w lewym górnym rogu, na ciemnym tle, żeby był czytelny na każdym kolorze
+                czc = ("Segoe UI", 8 if maly else 9, "bold")
+                t = plotno.create_text(7, 6, text=podpis, anchor="nw", fill="#ffffff", font=czc)
+                x0, y0, x1, y1 = plotno.bbox(t)
+                tlo = plotno.create_rectangle(x0 - 4, y0 - 2, x1 + 4, y1 + 2, fill="#0b1326", outline="")
+                plotno.tag_raise(t, tlo)
         except Exception as e:
-            self.plotno.delete("all")
-            self.plotno.create_text(10, 10, text=f"Mapa niedostępna: {e}", anchor="nw", fill="white")
+            plotno.delete("all")
+            plotno.create_text(10, 10, text=f"Mapa niedostępna: {e}", anchor="nw", fill="white")
+
+    def rysuj_mape(self, kody: list, punkty: list, podpisy: list | None = None) -> None:
+        """Mapy typowanych krajów. Przy kilku typach każdy kraj ma własną mapę przybliżoną na siebie: duża dla pierwszego typu
+        (z regionem i miastami z napisów), dwie małe po prawej dla drugiego i trzeciego. Przy jednym kraju (lekcja) — jedna mapa."""
+        self.ostatnia_mapa = (kody, punkty, podpisy)
+        podpisy = podpisy or []
+        try:
+            lekcja_z_miejscem = len(kody) == 1 and any(p.get("dokladny") for p in punkty)
+            kilka = len(kody) >= 2 or lekcja_z_miejscem
+            if kilka and not self.prawa.winfo_ismapped():
+                self.prawa.pack(side="right", padx=(6, 0), before=self.plotno)
+            elif not kilka and self.prawa.winfo_ismapped():
+                self.prawa.pack_forget()
+            self.root.update_idletasks()
+        except Exception:
+            kilka = False
+        dokladne = [p for p in punkty if p.get("dokladny")]
+        przygaszony = ["#1c6e50"]        # przy przybliżeniu kraj jest ciemniejszy, żeby miasta i punkt były czytelne
+        if len(kody) == 1 and dokladne:
+            # Lekcja ze znanym miejscem: duża mapa pokazuje okolicę, mała u góry — gdzie to jest w kraju, mała na dole — kraj na tle kontynentu.
+            self._rysuj_na(self.plotno, kody, punkty, przygaszony, podpisy[0] if podpisy else "")
+            punkt = [{"lat": dokladne[0]["lat"], "lon": dokladne[0]["lon"], "napis": "", "kolor": dokladne[0].get("kolor", "#2a7de1")}]
+            self._rysuj_na(self.plotna_male[0], kody, punkt, [mapa.KOLORY[0]], "w kraju", maly=True)
+            self._rysuj_na(self.plotna_male[1], kody, punkt, [mapa.KOLORY[0]], "na świecie", maly=True, szeroko=True)
+            return
+        if not kilka:
+            self._rysuj_na(self.plotno, kody, punkty, przygaszony if dokladne else None, podpisy[0] if podpisy else "")
+            return
+        self._rysuj_na(self.plotno, kody[:1], punkty, przygaszony if dokladne else [mapa.KOLORY[0]], podpisy[0] if podpisy else "")
+        for i, plotno in enumerate(self.plotna_male):
+            if i + 1 < len(kody):
+                self._rysuj_na(plotno, [kody[i + 1]], [], [mapa.KOLORY[min(i + 1, 2)]], podpisy[i + 1] if i + 1 < len(podpisy) else "", maly=True)
+            else:
+                plotno.delete("all")
+
+    @staticmethod
+    def _regiony_w_okolicy(kod: str, lat: float, lon: float) -> list:
+        """Nazwy regionów kraju (stanów, województw) w pobliżu punktu — jako tło przybliżonej mapy, żeby było wiadomo, gdzie jesteśmy."""
+        try:
+            import json
+            if "regiony" not in silnik_lokalny._stan:
+                silnik_lokalny._stan["regiony"] = json.loads((silnik.katalog_zasobow() / "regiony.json").read_text(encoding="utf-8"))
+            lista = silnik_lokalny._stan["regiony"].get(kod) or []
+            blisko = sorted((r for r in lista if abs(r[2] - lat) < 3.2 and abs(r[3] - lon) < 4.8), key=lambda r: (r[2] - lat) ** 2 + (r[3] - lon) ** 2)
+            return [{"lat": r[2], "lon": r[3], "napis": r[1], "kolor": "#8fd9b3", "tlo": 2} for r in blisko[:8]]
+        except Exception:
+            return []
 
     @staticmethod
     def _punkty_mapy(regiony: list, napisy: list) -> list:
@@ -214,7 +331,7 @@ class Asystent:
         self.lbl_tryb.config(text=("💡 podpowiedzi WŁ." if on else "🎓 tylko nauka"), fg=(KOLOR_AKCENT if on else KOLOR_SZARY))
         self.btn_analiza.config(state=("normal" if on else "disabled"))
         k = self.silnik.koszt
-        self.lbl_koszt.config(text=("tryb darmowy · 0 zł" + (" · " + self.pamiec if self.pamiec else "")) if self.lokalny else f"{k.wywolania} analiz · ~{k.pln:.2f} zł")
+        self.lbl_koszt.config(text=("darmowy · 0 zł" + (" · " + self.pamiec if self.pamiec else "")) if self.lokalny else f"{k.wywolania} analiz · ~{k.pln:.2f} zł")
 
     def _ukryj_przed_zrzutem(self, okno, glowne: bool = False) -> None:
         """Prosi Windows, żeby pomijał to okienko przy zrzutach ekranu — inaczej asystent czytałby własne napisy."""
@@ -271,7 +388,7 @@ class Asystent:
         while True:
             try:
                 m = silnik_lokalny.pamiec_karty_mb() if self.lokalny else None
-                nowa = (f"karta: {m[0] / 1024:.1f} z {m[1] / 1024:.1f} GB" + (f" (asystent {m[2] / 1024:.1f} GB)" if m[2] else "")) if m else ""
+                nowa = f"karta {m[0] / 1024:.1f}/{m[1] / 1024:.1f} GB" if m else ""
                 if nowa != self.pamiec:
                     self.pamiec = nowa
                     self.kolejka.put(("akcja", self._odswiez_status))
@@ -601,9 +718,10 @@ class Asystent:
                     reguly = []
                 czesci += [(f"   • {r if len(r) <= 230 else r[:227].rsplit(' ', 1)[0] + '…'}\n", "") for r in reguly]
             regiony = silnik_lokalny.typuj_region(widoki, typy[0]["kod"], 2) if typy else []
-            self.kolejka.put(("akcja", lambda: self.rysuj_mape([t["kod"] for t in typy], self._punkty_mapy(regiony, napisy))))
+            podpisy = [f"{i + 1}. {t['kraj']} {t['pewnosc']}%" for i, t in enumerate(typy)]
+            self.kolejka.put(("akcja", lambda: self.rysuj_mape([t["kod"] for t in typy], self._punkty_mapy(regiony, napisy), podpisy)))
             belka = "   ".join(f"{i + 1}. {t['kraj']} {t['pewnosc']}%" for i, t in enumerate(typy))
-            self.kolejka.put(("akcja", lambda: self.belka.config(text=belka)))     # okno nie zmienia już samo rozmiaru; ↕ przełącza ręcznie
+            self.kolejka.put(("akcja", lambda: (self.belka.config(text=""), self.pokaz_typy(typy))))     # okno nie zmienia już samo rozmiaru; ↕ przełącza ręcznie
             dodatki = silnik_lokalny.ostatnie_dodatki()
             if dodatki:
                 czesci += [("\nDodatkowe reguły:\n", "b")] + [(f" • {d}\n", "") for d in dodatki]
@@ -805,9 +923,12 @@ class Asystent:
             punkty = [{"lat": la, "lon": lo, "napis": "poprawne miejsce", "kolor": "#2a7de1", "dokladny": True}]
             try:
                 punkty += wynik_mapa.miasta_w_okolicy(la, lo)
+                punkty += self._regiony_w_okolicy(kod, la, lo)
             except Exception:
                 silnik.log("BŁĄD przy szukaniu miast w okolicy", blad=True)
-        self.kolejka.put(("akcja", lambda: (self.rysuj_mape([kod], punkty), self.belka.config(text=znak + lekcja["poprawny_kraj"]))))
+        naglowek = znak + lekcja["poprawny_kraj"] + (f"  ·  {lekcja['odleglosc_km']} km" if lekcja.get("odleglosc_km") is not None else "")
+        self.kolejka.put(("akcja", lambda: (self.rysuj_mape([kod], punkty, [lekcja.get("miejsce") or lekcja["poprawny_kraj"]]), self.belka.config(text=naglowek),
+                                             self.pokaz_typy(lekcja.get("model") or [], kod))))
         if lekcja["napisy"]:
             czesci += [("\nOdczytane napisy:\n", "b")] + [(f" • „{n['napis']}” ({n['powod']}) → {n['kraje']}\n", "") for n in lekcja["napisy"]]
         if lekcja.get("dodatki"):
@@ -845,7 +966,7 @@ class Asystent:
         self.okno_ustawien = okno
         okno.after(50, lambda: self._ukryj_przed_zrzutem(okno))     # inaczej asystent czytałby polskie napisy z własnych ustawień
         okno.attributes("-topmost", True)
-        okno.geometry("600x900")
+        okno.geometry("680x800")
         ramka = ttk.Frame(okno, padding=14)
         ramka.pack(fill="both", expand=True)
 
@@ -879,14 +1000,14 @@ class Asystent:
             wiersz.columnconfigure(kol, weight=1)
         ttk.Label(ramka, text="„Nagraj”: kliknij, a potem naciśnij klawisz albo przycisk myszy, który chcesz przypisać.\n"
                               "Jeśli przycisk myszy nie reaguje, przypisz mu w programie myszki klawisz (np. F13) i nagraj ponownie.",
-                  foreground="#666").pack(anchor="w", pady=(4, 0))
+                  foreground="#666", wraplength=640, justify="left").pack(anchor="w", pady=(4, 0))
         ttk.Label(ramka, text="Zrzut ekranu co ile sekund (krócej = więcej widoków z rundy):").pack(anchor="w", pady=(10, 0))
         odstep = tk.IntVar(value=int(self.cfg.get("co_ile_s", 2)))
         tk.Scale(ramka, from_=1, to=10, orient="horizontal", variable=odstep, showvalue=True).pack(fill="x")
         porady_zm = tk.BooleanVar(value=bool(self.cfg.get("porady", False)))
-        ttk.Checkbutton(ramka, text="Pokazuj w lekcji porady i wskazówki GeoMeta (wyłączone = tylko to, co rozpoznał program)", variable=porady_zm).pack(anchor="w")
+        ttk.Checkbutton(ramka, text="Pokazuj w lekcji porady GeoMeta (wyłączone = tylko to, co rozpoznał program)", variable=porady_zm).pack(anchor="w")
         w_tle = tk.BooleanVar(value=bool(self.cfg.get("w_tle", True)))
-        ttk.Checkbutton(ramka, text="Analizuj widoki w tle w trakcie rundy (szybsza lekcja; karta pracuje też podczas gry)", variable=w_tle).pack(anchor="w")
+        ttk.Checkbutton(ramka, text="Analizuj widoki w tle w trakcie rundy (szybsza lekcja po rundzie)", variable=w_tle).pack(anchor="w")
         auto_kraj = tk.BooleanVar(value=bool(self.cfg.get("auto_kraj", True)))
         ttk.Checkbutton(ramka, text="Sam odczytuj poprawny kraj z mapy wyniku", variable=auto_kraj).pack(anchor="w")
         flaga_kraju = tk.BooleanVar(value=bool(self.cfg.get("flaga_kraju", False)))

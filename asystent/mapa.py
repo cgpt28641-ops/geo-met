@@ -27,20 +27,28 @@ def _wczytaj() -> dict:
     return _dane
 
 
-def plan(kody: list[str], punkty: list[dict], szer: int, wys: int) -> dict:
+def plan(kody: list[str], punkty: list[dict], szer: int, wys: int, kolory: list[str] | None = None, szeroko: bool = False) -> dict:
     """kody: typowane kraje (od najlepszego). punkty: [{lat, lon, napis, kolor}]. Zwraca wielokąty i znaczniki w pikselach."""
     d = _wczytaj()
+    kolory = kolory or KOLORY          # kolory kolejnych krajów z listy (mała mapa 2. typu dostaje kolor 2. typu)
     ramki = []
     for kod in kody[:3]:
         ringi = [r for k, rs in d["kraje"] if k == kod for r in rs]
-        if ringi:  # największy fragment kraju (bez zamorskich wysp)
-            ramki.append(max(ringi, key=lambda r: (r[1][2] - r[1][0]) * (r[1][3] - r[1][1]))[1])
+        if ringi:
+            # główna część kraju: największy fragment i wszystkie większe fragmenty w jego pobliżu (wyspy Indonezji czy Japonii),
+            # ale bez dalekich terytoriów zamorskich
+            pole = lambda r: (r[1][2] - r[1][0]) * (r[1][3] - r[1][1])
+            glowny = max(ringi, key=pole)[1]
+            gx, gy = (glowny[0] + glowny[2]) / 2, (glowny[1] + glowny[3]) / 2
+            czesc = [r[1] for r in ringi if pole(r) >= 0.03 * pole((None, glowny)) and abs((r[1][0] + r[1][2]) / 2 - gx) < 30 and abs((r[1][1] + r[1][3]) / 2 - gy) < 22]
+            ramki.append((min(c[0] for c in czesc), min(c[1] for c in czesc), max(c[2] for c in czesc), max(c[3] for c in czesc)))
         elif kod in d.get("punkty", {}):
             x, y = d["punkty"][kod]
             ramki.append((x - 3, y - 3, x + 3, y + 3))
     dokladne = [p for p in punkty if p.get("dokladny")]
-    if dokladne:  # znamy konkretne miejsce (pinezka z mapy wyniku albo miasto z napisu) — przybliżamy mapę na nie, a nie na cały kraj
-        ramki = [(p["lon"] - 1.6, p["lat"] - 1.1, p["lon"] + 1.6, p["lat"] + 1.1) for p in dokladne]
+    if dokladne:  # znamy konkretne miejsce (pinezka z mapy wyniku albo miasto z napisu) — przybliżamy mapę na okolicę (ok. 700 km wszerz),
+        # tak żeby było jeszcze widać granice lub wybrzeże, a nie samą jednolitą plamę kraju
+        ramki = [(p["lon"] - 3.6, p["lat"] - 2.4, p["lon"] + 3.6, p["lat"] + 2.4) for p in dokladne]
     else:
         ramki += [(p["lon"] - 1, p["lat"] - 1, p["lon"] + 1, p["lat"] + 1) for p in punkty if not p.get("tlo")]
     if ramki:
@@ -48,7 +56,12 @@ def plan(kody: list[str], punkty: list[dict], szer: int, wys: int) -> dict:
         x1, y1 = max(r[2] for r in ramki), max(r[3] for r in ramki)
     if not ramki or x1 - x0 > 200:
         x0, y0, x1, y1 = -170, -58, 180, 80
-    mx, my = (max(0.4, (x1 - x0) * 0.15), max(0.3, (y1 - y0) * 0.15)) if dokladne else (max(4, (x1 - x0) * 0.25), max(3, (y1 - y0) * 0.25))
+    if szeroko:      # szeroki widok: kraj na tle sąsiadów i kontynentu
+        mx, my = max(22, (x1 - x0) * 1.2), max(15, (y1 - y0) * 1.2)
+    elif dokladne:
+        mx, my = max(0.4, (x1 - x0) * 0.1), max(0.3, (y1 - y0) * 0.1)
+    else:
+        mx, my = max(1.5, (x1 - x0) * 0.12), max(1.2, (y1 - y0) * 0.12)
     x0, x1, y0, y1 = x0 - mx, x1 + mx, max(-85, y0 - my), min(85, y1 + my)
     # dopasuj proporcje do okna
     if (x1 - x0) / (y1 - y0) < szer / wys:
@@ -61,7 +74,7 @@ def plan(kody: list[str], punkty: list[dict], szer: int, wys: int) -> dict:
     na_ekran = lambda lon, lat: (round((lon - x0) * sx, 1), round((y1 - lat) * sy, 1))
     wielokaty = []
     for kod, ringi in d["kraje"]:
-        kolor = KOLORY[kody.index(kod)] if kod in kody[:3] else LAD
+        kolor = kolory[min(kody.index(kod), len(kolory) - 1)] if kod in kody[:3] else LAD
         for ring, (a, b, c, e) in ringi:
             if c < x0 or a > x1 or e < y0 or b > y1:
                 continue
@@ -75,9 +88,9 @@ def plan(kody: list[str], punkty: list[dict], szer: int, wys: int) -> dict:
         x, y = na_ekran(p["lon"], p["lat"])
         if p.get("tlo") and not (0 <= x <= szer and 0 <= y <= wys):
             continue
-        znaczniki.append((x, y, p["napis"], p.get("kolor", "#f2a516"), -9 if i % 2 else 9, bool(p.get("tlo"))))
+        znaczniki.append((x, y, p["napis"], p.get("kolor", "#f2a516"), -9 if i % 2 else 9, p.get("tlo") or False))     # tlo: True = miasto, 2 = nazwa regionu
     for kod in kody[:3]:  # małe terytoria bez wielokąta
         if kod in d.get("punkty", {}) and not any(k == kod for k, _ in d["kraje"]):
             x, y = d["punkty"][kod]
-            znaczniki.append((*na_ekran(x, y), "", KOLORY[kody.index(kod)], 0, False))
+            znaczniki.append((*na_ekran(x, y), "", kolory[min(kody.index(kod), len(kolory) - 1)], 0, False))
     return {"wielokaty": wielokaty, "znaczniki": znaczniki}
