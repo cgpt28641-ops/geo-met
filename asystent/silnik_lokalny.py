@@ -872,13 +872,29 @@ def lekcja(widoki: list, poprawny_kod: str, trafiony: bool | None, odczyt: dict 
             miejsce = r[1]
         if m:
             miejsce = f"okolice: {m['nazwa']}" + (f", {miejsce}" if miejsce else "")
+    # miejsce strzału gracza (koniec jego linii na mapie wyniku): w jakim kraju i koło jakiego miasta wylądował
+    punkt_strzalu, strzal_kraj, strzal_opis = None, "", ""
+    if odczyt and odczyt.get("strzal"):
+        try:
+            import wynik_mapa
+            punkt_strzalu = [float(odczyt["strzal"][0]), float(odczyt["strzal"][1])]
+            kod_s, odl_s = wynik_mapa.kraj_w_punkcie(punkt_strzalu[1], punkt_strzalu[0])
+            if kod_s and odl_s < 0.5:
+                strzal_kraj = kod_s
+                ms = _najblizsze_miasto(kod_s, punkt_strzalu[0], punkt_strzalu[1])
+                strzal_opis = (f"okolice: {ms['nazwa']}, " if ms else "") + ((kraj(kod_s) or {}).get("pl", kod_s))
+                if trafiony is None:
+                    trafiony = kod_s == poprawny_kod          # kraj strzału znamy z mapy, więc wiemy, czy kraj był trafiony
+        except Exception:
+            silnik.log("BŁĄD opisu miejsca strzału", blad=True)
     if odl is not None:
-        strzal = f"{odl} km od celu"
+        strzal = f"{odl} km od celu" + (f" ({strzal_opis})" if strzal_opis else "")
     else:
         strzal = "" if trafiony is None else ("trafiony" if trafiony else "inny kraj")
     return {
         "tryb_rankingowy": False, "poprawny_kod": poprawny_kod, "poprawny_kraj": k["pl"], "miejsce": miejsce, "punkt": punkt,
         "twoj_strzal": strzal, "trafiony_kraj": trafiony, "odleglosc_km": odl,
+        "punkt_strzalu": punkt_strzalu, "strzal_kraj": strzal_kraj, "strzal_opis": strzal_opis,
         "lekcja": f"{k['summary']} {ocena}" if porady else ocena, "przeoczone": k["tips"][:3],
         "zagadka": pierwsza, "model": typy, "widziane": widziane, "wskazowki": wskazowki,
         "pomylony": pomylony["pl"] if pomylony else "", "roznice": roznice(k, pomylony) if pomylony else [],

@@ -71,6 +71,115 @@ def pinezka_czerwona(img):
     return (najl[1], najl[2]) if najl else None
 
 
+def _km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p = math.pi / 180
+    a = math.sin((lat2 - lat1) * p / 2) ** 2 + math.cos(lat1 * p) * math.cos(lat2 * p) * math.sin((lon2 - lon1) * p / 2) ** 2
+    return 12742 * math.asin(math.sqrt(a))
+
+
+def strzal_gracza(img, pin, s: float, tx: float, ty: float, odleglosc_km: float):
+    """Miejsce strzału gracza: koniec przerywanej linii, która biegnie od poprawnego miejsca do jego znacznika.
+
+    Znamy już ułożenie mapy (s, tx, ty) i odległość strzału w kilometrach, więc wiemy, jak daleko od pinezki (w pikselach)
+    kończy się linia gracza. Szukamy kierunku, w którym od pinezki na tę odległość biegnie przerywana linia i tam się urywa
+    (linia przeciwnika w pojedynku ma inną długość). Zwraca (szerokość, długość, x, y) albo None.
+    """
+    import numpy as np
+    if not pin or not odleglosc_km or odleglosc_km <= 0:
+        return None
+
+    def geo(x, y):
+        return math.degrees(2 * math.atan(math.exp((ty - y) / s)) - math.pi / 2), math.degrees((x - tx) / s)
+    lat0, lon0 = geo(*pin)
+    a = np.asarray(img.convert("RGB")).astype(np.int16)
+    h, w = a.shape[:2]
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    ciemne = (a.max(axis=2) < 95) | ((r < 95) & (g < 75) & (b > 85) & (b < 175) & (b > r + 30))      # czarne kreski albo ciemnofioletowe (nowszy układ)
+    # elementy interfejsu nie są linią: dolny pasek, tabelka rund, logo, napis rundy, górny pasek pojedynku, panel z podpowiedzią gry
+    ciemne[int(h * 0.90):] = False
+    ciemne[:int(h * 0.10), int(w * 0.76):] = False
+    ciemne[:int(h * 0.08), :int(w * 0.11)] = False
+    ciemne[:int(h * 0.04), int(w * 0.46):int(w * 0.54)] = False
+    if silnik.rodzaj_ekranu(img) == "wynik":
+        ciemne[:int(h * 0.26)] = False
+    panel = ciemne[int(h * 0.68):int(h * 0.86), int(w * 0.03):int(w * 0.20)]
+    if panel.size and panel.mean() > 0.6:
+        ciemne[int(h * 0.60):int(h * 0.90), :int(w * 0.23)] = False
+    # poszerzamy maskę o piksel, żeby promień nie musiał trafić idealnie w środek kreski
+    szer = ciemne.copy()
+    szer[1:] |= ciemne[:-1]; szer[:-1] |= ciemne[1:]; szer[:, 1:] |= ciemne[:, :-1]; szer[:, :-1] |= ciemne[:, 1:]
+    najl = None
+
+    def ocen(kat):
+        c, sn = math.cos(kat), math.sin(kat)
+        # promień w pikselach, na którym odległość od pinezki równa się odległości strzału (mapa Merkatora rozciąga się ku biegunom)
+        lo, hi = 0.0, 4000.0
+        for _ in range(22):
+            sr = (lo + hi) / 2
+            la, lg = geo(pin[0] + sr * c, pin[1] + sr * sn)
+            if _km(lat0, lon0, la, lg) < odleglosc_km:
+                lo = sr
+            else:
+                hi = sr
+        koniec = lo
+        if koniec < 45:
+            return None
+        if not (0 <= pin[0] + koniec * c < w and 0 <= pin[1] + koniec * sn < h):
+            return None                      # ekran wyniku zawsze pokazuje oba punkty, więc koniec linii musi być na ekranie
+        rr = np.arange(22, koniec - 16)
+        xs, ys = np.round(pin[0] + rr * c).astype(int), np.round(pin[1] + rr * sn).astype(int)
+        ok = (xs >= 0) & (xs < w) & (ys >= 0) & (ys < h)
+        if ok.sum() < 20:
+            return None
+        wart = szer[ys[ok], xs[ok]]
+        w_srodku = float(wart.mean())
+        # linia jest przerywana: ciemne i jasne odcinki zmieniają się co kilka pikseli. Jednolicie ciemne tło (panel, pasek) to nie linia.
+        if np.count_nonzero(np.diff(wart.astype(np.int8))) < 0.05 * len(wart) or w_srodku > 0.92:
+            return None
+        rz = np.arange(koniec + 24, koniec + 95)
+        xz, yz = np.round(pin[0] + rz * c).astype(int), np.round(pin[1] + rz * sn).astype(int)
+        okz = (xz >= 0) & (xz < w) & (yz >= 0) & (yz < h)
+        za = float(szer[yz[okz], xz[okz]].mean()) if okz.sum() >= 15 else 0.0
+        return w_srodku - za, w_srodku, koniec
+    # Krok kąta dobieramy do długości linii: przy długiej linii pół stopnia to kilka pikseli w bok i cienka linia by umknęła.
+    probny = next((o for o in (ocen(math.radians(k)) for k in range(0, 360, 15)) if o), None)
+    promien = probny[2] if probny else 600.0
+    krok = min(math.radians(0.5), 1.6 / max(60.0, promien))
+    ile = int(2 * math.pi / krok) + 1
+    for i in range(ile):
+        kat = i * krok
+        o = ocen(kat)
+        if o and (najl is None or o[0] > najl[0]):
+            najl = (o[0], o[1], o[2], kat)
+    if najl is None:
+        return None
+    for d in range(-6, 7):                     # dokładniej wokół najlepszego kierunku
+        kat = najl[3] + d * krok / 6 if d else najl[3]
+        o = ocen(kat)
+        if o and o[0] > najl[0]:
+            najl = (o[0], o[1], o[2], kat)
+    ocena, w_srodku, koniec, kat = najl
+    silnik.log(f"linia strzału: najlepszy kierunek {math.degrees(kat):.1f}°, ciemne {w_srodku:.2f}, ocena {ocena:.2f}, koniec {pin[0] + koniec * math.cos(kat):.0f},{pin[1] + koniec * math.sin(kat):.0f} (promień {koniec:.0f} px)")
+    # Linia bywa gruba i kreskowana (ok. połowy drogi ciemne) albo cienka i kropkowana (ok. jednej czwartej), ale zawsze
+    # wyraźnie odstaje od tła i urywa się przy znaczniku gracza.
+    if w_srodku < 0.2 or ocena < 0.15:
+        return None
+    x, y = pin[0] + koniec * math.cos(kat), pin[1] + koniec * math.sin(kat)
+    if not (0 <= x < w and 0 <= y < h):        # wynik zawsze pokazuje oba punkty; koniec poza ekranem oznacza pomyłkę
+        return None
+    # Na końcu linii musi stać znacznik gracza (kółko lub pinezka z awatarem: biała obwódka i ciemne elementy awatara).
+    sk = h / 1080
+    x0, x1, y0, y1 = int(max(0, x - 30 * sk)), int(min(w, x + 30 * sk)), int(max(0, y - 62 * sk)), int(min(h, y + 30 * sk))
+    okolica = a[y0:y1, x0:x1]
+    biale = int((okolica.min(axis=2) > 236).sum())
+    czarne = int((okolica.max(axis=2) < 75).sum())
+    silnik.log(f"znacznik gracza przy końcu linii: białych pikseli {biale}, ciemnych {czarne}")
+    if biale < 10 * sk * sk or czarne < 50 * sk * sk:        # na samej mapie (bez znacznika) obu jest prawie zero
+        return None
+    lat, lon = geo(x, y)
+    return lat, lon, x, y, round(w_srodku, 2)
+
+
 def _srodek_kraju(kod: str):
     ringi = [r for k, rs in mapa._wczytaj()["kraje"] if k == kod for r in rs]
     if not ringi:
@@ -287,6 +396,7 @@ def odczytaj(img, typy_modelu: list[str] | None = None, z_flagi: bool = False) -
 
 
 _duze: dict = {}
+_ostatni_strzal = None
 _ostatnie: dict = {}
 ULICE = {"r", "rua", "av", "ave", "avenida", "avenue", "calle", "c", "cl", "rue", "via", "viale", "ul", "ulica", "str", "strasse", "street", "st", "road", "rd", "blvd",
          "boulevard", "carrer", "strada", "leof", "odos", "jalan", "jl", "calea", "bulevardul", "rodovia", "carretera", "ruta", "highway", "hwy"}
@@ -556,4 +666,17 @@ def _odczytaj_z_ulozenia(img, typy_modelu: list[str] | None = None) -> dict | No
         pewny, powod = True, "zgodne z typem modelu"
     else:
         pewny, powod = False, "wynik przybliżony — potwierdź"
-    return {"kod": kod, "pewny": pewny, "lat": lat, "lon": lon, "dokladne": pewne_miasta, "odleglosc_km": odleglosc, "miasta": ile_miast, "powod": powod}
+    wynik = {"kod": kod, "pewny": pewny, "lat": lat, "lon": lon, "dokladne": pewne_miasta, "odleglosc_km": odleglosc, "miasta": ile_miast, "powod": powod}
+    if pewne_miasta and odleglosc:
+        try:        # miejsce strzału gracza (koniec jego przerywanej linii) — tylko gdy mapa jest dopasowana pewnie
+            st = strzal_gracza(img, pin, float(s), float(tx), float(ty), float(odleglosc))
+            if st:
+                global _ostatni_strzal
+                _ostatni_strzal = st
+                wynik["strzal"] = [round(st[0], 3), round(st[1], 3)]
+                silnik.log(f"strzał gracza: {st[0]:.2f}, {st[1]:.2f} (piksel {st[2]:.0f},{st[3]:.0f}, linia {st[4]})")
+            else:
+                silnik.log("strzał gracza: nie znalazłem przerywanej linii")
+        except Exception:
+            silnik.log("BŁĄD szukania strzału gracza", blad=True)
+    return wynik

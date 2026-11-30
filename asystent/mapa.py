@@ -48,9 +48,9 @@ def plan(kody: list[str], punkty: list[dict], szer: int, wys: int, kolory: list[
     dokladne = [p for p in punkty if p.get("dokladny")]
     if dokladne:  # znamy konkretne miejsce (pinezka z mapy wyniku albo miasto z napisu) — przybliżamy mapę na okolicę (ok. 700 km wszerz),
         # tak żeby było jeszcze widać granice lub wybrzeże, a nie samą jednolitą plamę kraju
-        ramki = [(p["lon"] - 3.6, p["lat"] - 2.4, p["lon"] + 3.6, p["lat"] + 2.4) for p in dokladne]
+        ramki = [(p["lon"] - 4.5, p["lat"] - 3.0, p["lon"] + 4.5, p["lat"] + 3.0) for p in dokladne]
     else:
-        ramki += [(p["lon"] - 1, p["lat"] - 1, p["lon"] + 1, p["lat"] + 1) for p in punkty if not p.get("tlo")]
+        ramki += [(p["lon"] - 1, p["lat"] - 1, p["lon"] + 1, p["lat"] + 1) for p in punkty if not p.get("tlo") and not p.get("bez_ramki")]
     if ramki:
         x0, y0 = min(r[0] for r in ramki), min(r[1] for r in ramki)
         x1, y1 = max(r[2] for r in ramki), max(r[3] for r in ramki)
@@ -93,4 +93,4 @@ def plan(kody: list[str], punkty: list[dict], szer: int, wys: int, kolory: list[
         if kod in d.get("punkty", {}) and not any(k == kod for k, _ in d["kraje"]):
             x, y = d["punkty"][kod]
             znaczniki.append((*na_ekran(x, y), "", kolory[min(kody.index(kod), len(kolory) - 1)], 0, False))
-    return {"wielokaty": wielokaty, "znaczniki": znaczniki}
+    return {"wielokaty": wielokaty, "znaczniki": znaczniki, "xy": na_ekran}

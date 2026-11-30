@@ -32,7 +32,7 @@ SKROTY = {**{f"F{i}": f"f{i}" for i in range(1, 13)},
           "Insert": "insert", "Home": "home", "End": "end", "Page Up": "page up", "Page Down": "page down", "Pause": "pause", "Brak": ""}
 KOLOR_SZARY = "#95a0b8"
 KOLOR_KARTY = "#16203a"
-WERSJA = "29.11b"
+WERSJA = "30.11"
 
 
 class Asystent:
@@ -226,6 +226,11 @@ class Asystent:
             for wsp, kolor in p["wielokaty"]:
                 if len(wsp) >= 6:
                     plotno.create_polygon(wsp, fill=kolor, outline=mapa.KRAWEDZ, width=1)
+            cel = next((q for q in punkty if q.get("cel")), None)
+            strzal = next((q for q in punkty if q.get("strzal")), None)
+            if cel and strzal:      # przerywana linia od Twojego strzału do poprawnego miejsca
+                (ax, ay), (bx, by) = p["xy"](strzal["lon"], strzal["lat"]), p["xy"](cel["lon"], cel["lat"])
+                plotno.create_line(ax, ay, bx, by, fill="#ffffff", width=1 if maly else 2, dash=(4, 3))
             zajete = []          # prostokąty już narysowanych podpisów — kolejny podpis, który by na nie nachodził, pomijamy
 
             def napisz(x, y, tekst, kotwica, kolor, czcionka):
@@ -285,14 +290,20 @@ class Asystent:
         if len(kody) == 1 and dokladne:
             # Lekcja ze znanym miejscem: duża mapa pokazuje okolicę, mała u góry — gdzie to jest w kraju, mała na dole — kraj na tle kontynentu.
             self._rysuj_na(self.plotno, kody, punkty, przygaszony, podpisy[0] if podpisy else "")
-            punkt = [{"lat": dokladne[0]["lat"], "lon": dokladne[0]["lon"], "napis": "", "kolor": dokladne[0].get("kolor", "#2a7de1")}]
-            self._rysuj_na(self.plotna_male[0], kody, punkt, [mapa.KOLORY[0]], "w kraju", maly=True)
+            cel = next((q for q in punkty if q.get("cel")), dokladne[0])
+            punkt = [{"lat": cel["lat"], "lon": cel["lon"], "napis": "", "kolor": cel.get("kolor", "#2a7de1"), "cel": True}]
+            punkt += [{"lat": q["lat"], "lon": q["lon"], "napis": "", "kolor": q["kolor"], "strzal": True} for q in punkty if q.get("strzal")]
+            w_kraju = [dict(q, bez_ramki=True) if q.get("strzal") else q for q in punkt]      # daleki strzał nie rozciąga mapki kraju
+            self._rysuj_na(self.plotna_male[0], kody, w_kraju, [mapa.KOLORY[0]], "w kraju", maly=True)
             self._rysuj_na(self.plotna_male[1], kody, punkt, [mapa.KOLORY[0]], "na świecie", maly=True, szeroko=True)
             return
         if not kilka:
             self._rysuj_na(self.plotno, kody, punkty, przygaszony if dokladne else None, podpisy[0] if podpisy else "")
             return
-        self._rysuj_na(self.plotno, kody[:1], punkty, przygaszony if dokladne else [mapa.KOLORY[0]], podpisy[0] if podpisy else "")
+        # Przy kilku typach duża mapa pokazuje cały pierwszy kraj, a miejscowość z napisu jest na niej zaznaczona kropką —
+        # bez zbliżenia, żeby było widać, gdzie w kraju to jest.
+        caly_kraj = [{k: v for k, v in q.items() if k != "dokladny"} for q in punkty if not q.get("tlo")]
+        self._rysuj_na(self.plotno, kody[:1], caly_kraj, [mapa.KOLORY[0]], podpisy[0] if podpisy else "")
         for i, plotno in enumerate(self.plotna_male):
             if i + 1 < len(kody):
                 self._rysuj_na(plotno, [kody[i + 1]], [], [mapa.KOLORY[min(i + 1, 2)]], podpisy[i + 1] if i + 1 < len(podpisy) else "", maly=True)
@@ -913,6 +924,8 @@ class Asystent:
         czesci = [(znak + lekcja["poprawny_kraj"], "akc"), (f"  {lekcja['miejsce']}\n" if lekcja.get("miejsce") else "\n", "szary")]
         if lekcja.get("odleglosc_km") is not None:
             czesci.append((f"Twoja odległość: {lekcja['odleglosc_km']} km\n", ""))
+        if lekcja.get("strzal_opis"):
+            czesci.append((f"Twój strzał: {lekcja['strzal_opis']}\n", ""))
         if odczyt and odczyt.get("powod") and odczyt.get("kod") == kod:
             czesci.append((f"Kraj odczytany z mapy wyniku ({odczyt['powod']}).\n", "szary"))
         czesci.append(("\n" + lekcja["lekcja"] + "\n", ""))
@@ -920,7 +933,11 @@ class Asystent:
         if lekcja.get("punkt"):
             la, lo = lekcja["punkt"]
             # znamy dokładne miejsce: mapa przybliża się na nie, a wokół pokazuje największe miasta do orientacji
-            punkty = [{"lat": la, "lon": lo, "napis": "poprawne miejsce", "kolor": "#2a7de1", "dokladny": True}]
+            punkty = [{"lat": la, "lon": lo, "napis": "poprawne miejsce", "kolor": "#2a7de1", "dokladny": True, "cel": True}]
+            ps = lekcja.get("punkt_strzalu")
+            if ps:      # Twój strzał: gdy jest blisko, mapa obejmuje oba punkty; gdy daleko — widać go na małych mapkach
+                blisko = abs(ps[0] - la) < 7 and abs(ps[1] - lo) < 11
+                punkty.append({"lat": ps[0], "lon": ps[1], "napis": "Twój strzał", "kolor": "#f2a516", "dokladny": blisko, "strzal": True})
             try:
                 punkty += wynik_mapa.miasta_w_okolicy(la, lo)
                 punkty += self._regiony_w_okolicy(kod, la, lo)
