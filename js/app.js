@@ -869,28 +869,95 @@
       .catch(() => ({ error: 'Brak połączenia ze stroną.' })).then(d => (ggDane[id] = d));
   }
   let ggKrajeBlad = '';
+  // Skrypt uruchamiany przez użytkownika NA STRONIE geoguessr.com (zakładka w przeglądarce). Czyta historię gier zalogowanego
+  // gracza z jego własnej przeglądarki i zapisuje plik z rundami (kraj, punkty, odległość). Niczego nie wysyła poza GeoGuessr.
+  async function ggSkrypt() {
+    if (!/(^|\.)geoguessr\.com$/.test(location.hostname)) { alert('Najpierw otwórz stronę geoguessr.com i zaloguj się, a dopiero potem kliknij tę zakładkę.'); return; }
+    if (window.__geometaKraje) return; window.__geometaKraje = 1;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;z-index:999999;right:16px;bottom:16px;max-width:340px;padding:14px 16px;border-radius:12px;background:#10192e;color:#fff;font:14px system-ui;box-shadow:0 8px 30px rgba(0,0,0,.5);line-height:1.4';
+    document.body.appendChild(box);
+    const pisz = t => { box.textContent = 'GeoMeta: ' + t; };
+    const koniec = t => { pisz(t); window.__geometaKraje = 0; setTimeout(() => box.remove(), 15000); };
+    const j = async u => { const r = await fetch(u, { credentials: 'include' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+    const czekaj = ms => new Promise(r => setTimeout(r, ms));
+    let ja;
+    try { pisz('sprawdzam konto…'); ja = (await j('/api/v3/profiles')).user.id; } catch (e) { return koniec('nie udało się odczytać konta — zaloguj się w GeoGuessr i kliknij jeszcze raz. (' + e.message + ')'); }
+    const MAX = 300, gry = new Map();
+    const przejdz = (o, czas) => {
+      if (typeof o === 'string') { if (o[0] === '{' || o[0] === '[') { try { przejdz(JSON.parse(o), czas); } catch (e) { /* zwykły tekst */ } } return; }
+      if (Array.isArray(o)) return o.forEach(x => przejdz(x, czas));
+      if (!o || typeof o !== 'object') return;
+      const t = o.time || czas;
+      if (typeof o.gameId === 'string' && /duel/i.test(String(o.gameMode || ''))) { if (!gry.has('d:' + o.gameId)) gry.set('d:' + o.gameId, t); }
+      else if (typeof o.gameToken === 'string') { if (!gry.has('s:' + o.gameToken)) gry.set('s:' + o.gameToken, t); }
+      for (const k in o) if (o[k] && (typeof o[k] === 'object' || typeof o[k] === 'string')) przejdz(o[k], t);
+    };
+    try {
+      let token = '';
+      for (let strona = 0; strona < 60 && gry.size < MAX; strona++) {
+        pisz('czytam listę gier… znaleziono ' + gry.size);
+        const d = await j('/api/v4/feed/private?count=26' + (token ? '&paginationToken=' + encodeURIComponent(token) : ''));
+        przejdz(d.entries || [], null);
+        token = d.paginationToken;
+        if (!token || !(d.entries || []).length) break;
+        await czekaj(300);
+      }
+    } catch (e) { if (!gry.size) return koniec('nie udało się pobrać listy gier (' + e.message + '). Napisz o tym autorowi strony.'); }
+    if (!gry.size) return koniec('nie znalazłem żadnych gier w historii konta.');
+    const rundy = [], lista = [...gry].slice(0, MAX); let bledy = 0, nr = 0;
+    for (const [klucz, czas] of lista) {
+      pisz('pobieram gry: ' + (++nr) + ' / ' + lista.length + ' (rund: ' + rundy.length + ')');
+      const d = String(czas || '').slice(0, 10), id = klucz.slice(2);
+      try {
+        if (klucz[0] === 's') {
+          const g = await j('/api/v3/games/' + id), strzaly = (g.player || {}).guesses || [];
+          (g.rounds || []).forEach((r, i) => { const s = strzaly[i], c = r.streakLocationCode; if (s && c && c.length === 2) rundy.push({ c: c.toLowerCase(), pkt: s.roundScoreInPoints, km: Math.round(s.distanceInMeters / 100) / 10, d, t: 'gra' }); });
+        } else {
+          const g = await j('https://game-server.geoguessr.com/api/duels/' + id), gracz = (g.teams || []).flatMap(t => t.players || []).find(p => p.playerId === ja);
+          if (gracz) (g.rounds || []).forEach(r => { const s = (gracz.guesses || []).find(x => x.roundNumber === r.roundNumber), c = (r.panorama || {}).countryCode; if (s && c && c.length === 2) rundy.push({ c: c.toLowerCase(), pkt: s.score, km: Math.round(s.distance / 100) / 10, d, t: 'pojedynek' }); });
+        }
+      } catch (e) { bledy++; }
+      await czekaj(200);
+    }
+    if (!rundy.length) return koniec('nie udało się odczytać rund (' + bledy + ' błędów). Napisz o tym autorowi strony.');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ zrodlo: 'geoguessr', gracz: ja, pobrano: new Date().toISOString(), rundy })], { type: 'application/json' }));
+    a.download = 'geoguessr_kraje.json'; document.body.appendChild(a); a.click(); a.remove();
+    koniec('gotowe — ' + rundy.length + ' rund z ' + (lista.length - bledy) + ' gier. Zapisałem plik geoguessr_kraje.json (folder Pobrane). Wczytaj go na stronie GeoMeta w sekcji „Moje kraje”.');
+  }
+  const ggKodSkryptu = () => '(' + ggSkrypt.toString() + ')()';
+
   function ggKraje() {
     const rundy = store.get('ggRundy', []), blad = ggKrajeBlad; ggKrajeBlad = '';
-    const wybor = `<label class="btn ${rundy.length ? '' : 'primary'}" style="cursor:pointer">${rundy.length ? '🔄 Wczytaj nowszy plik' : '📂 Wczytaj plik historia.json'}<input id="ggPlik" type="file" accept=".json,application/json" hidden></label>`;
-    const jak = `<p class="muted small">GeoGuessr nie pokazuje statystyk krajów na publicznym profilu, więc bierzemy je z Twoich rund zapisanych przez GeoMeta Asystenta. Plik leży na Twoim komputerze: <b>folder Asystenta → dane → historia.json</b>. Zostaje tylko w tej przeglądarce — nikt inny go nie widzi.</p>`;
+    const wybor = `<label class="btn ${rundy.length ? '' : 'primary'}" style="cursor:pointer">${rundy.length ? '🔄 Wczytaj nowszy plik' : '📂 Wczytaj pobrany plik'}<input id="ggPlik" type="file" accept=".json,application/json" hidden></label>`;
+    const jak = `<details class="ggjak" ${rundy.length ? '' : 'open'}><summary><b>Jak pobrać swoje kraje z GeoGuessr</b> (na komputerze, ok. 2 minuty)</summary>
+      <ol>
+        <li>Przeciągnij ten przycisk myszką na pasek zakładek przeglądarki (gdy paska nie widać: Ctrl+Shift+B): <a class="btn ggzakladka" id="ggZakladka" href="javascript:${encodeURIComponent(ggKodSkryptu())}" title="Przeciągnij mnie na pasek zakładek">⭐ Moje kraje GeoGuessr</a></li>
+        <li>Otwórz <b>geoguessr.com</b> i upewnij się, że jesteś zalogowany.</li>
+        <li>Będąc na stronie GeoGuessr, kliknij zakładkę „⭐ Moje kraje GeoGuessr”. W rogu pojawi się okienko z postępem (do 300 ostatnich gier).</li>
+        <li>Gdy skończy, przeglądarka zapisze plik <b>geoguessr_kraje.json</b>. Wróć tutaj i kliknij „Wczytaj pobrany plik”.</li>
+      </ol>
+      <p class="muted small">Zakładka działa tylko w Twojej przeglądarce i czyta Twoją własną historię gier — hasło ani logowanie nigdzie nie trafiają, a plik zostaje u Ciebie. Znajomy robi to samo u siebie i widzi tylko swoje. Nie przeciąga się? <button class="btn" id="ggKopiuj" type="button">Skopiuj kod</button> i wklej go jako adres nowej zakładki. Można też wczytać plik <b>historia.json</b> z GeoMeta Asystenta.</p></details>`;
     if (!rundy.length) return `<h2 class="vtitle">🌍 Moje kraje</h2><div class="card">${jak}${wybor}${blad ? `<p class="muted">⚠️ ${esc(blad)}</p>` : ''}</div>`;
     const med = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.floor((b.length - 1) / 2)] : null; };
-    const k = {};
-    for (const r of rundy) { const o = (k[r.c] = k[r.c] || { c: r.c, n: 0, oc: 0, ok: 0, km: [], pom: {} }); o.n++; if (r.ok != null) { o.oc++; if (r.ok) o.ok++; } if (r.km != null) o.km.push(r.km); if (r.s && r.s !== r.c) o.pom[r.s] = (o.pom[r.s] || 0) + 1; }
-    const L = Object.values(k).map(o => ({ ...o, p: o.oc ? o.ok / o.oc : null, m: med(o.km) }));
+    const pkt = rundy.some(r => r.pkt != null), k = {};
+    for (const r of rundy) { const o = (k[r.c] = k[r.c] || { c: r.c, n: 0, oc: 0, ok: 0, km: [], pom: {}, sp: 0, np: 0, mx: 0 }); o.n++; if (r.ok != null) { o.oc++; if (r.ok) o.ok++; } if (r.km != null) o.km.push(r.km); if (r.s && r.s !== r.c) o.pom[r.s] = (o.pom[r.s] || 0) + 1; if (r.pkt != null) { o.sp += r.pkt; o.np++; o.mx = Math.max(o.mx, r.pkt); } }
+    const L = Object.values(k).map(o => ({ ...o, p: pkt ? (o.np ? o.sp / o.np : null) : (o.oc ? o.ok / o.oc : null), ile: pkt ? o.np : o.oc, m: med(o.km) }));
     const nazwa = c => (byId[c] ? byId[c].name : c.toUpperCase()), kr = c => `${flag(c, 'sm')} ${byId[c] ? `<a href="#kraj/${c}">${esc(nazwa(c))}</a>` : esc(nazwa(c))}`;
-    const km = v => (v == null ? '—' : fmt(Math.round(v)) + ' km'), pr = o => (o.p == null ? '—' : Math.round(o.p * 100) + '%');
-    const oceniane = L.filter(o => o.oc >= 2);
-    const mocne = oceniane.filter(o => o.p >= 0.5).sort((a, b) => b.p - a.p || b.oc - a.oc || (a.m ?? 1e9) - (b.m ?? 1e9)).slice(0, 6);
-    const slabe = oceniane.filter(o => o.p < 0.7 && !mocne.includes(o)).sort((a, b) => a.p - b.p || b.oc - a.oc).slice(0, 6);
+    const km = v => (v == null ? '—' : fmt(Math.round(v)) + ' km'), pr = o => (o.p == null ? '—' : pkt ? fmt(Math.round(o.p)) + ' pkt' : Math.round(o.p * 100) + '%');
+    const oceniane = L.filter(o => o.ile >= 2), prog = pkt ? 2500 : 0.5;
+    const mocne = oceniane.filter(o => o.p >= prog).sort((a, b) => b.p - a.p || b.ile - a.ile).slice(0, 8);
+    const slabe = oceniane.filter(o => !mocne.includes(o) && o.p < (pkt ? 3500 : 0.7)).sort((a, b) => a.p - b.p || b.ile - a.ile).slice(0, 8);
     const pary = L.flatMap(o => Object.entries(o.pom).map(([s, n]) => ({ c: o.c, s, n }))).sort((a, b) => b.n - a.n).slice(0, 6);
-    const wszystkieOk = rundy.filter(r => r.ok != null), wszystkieKm = rundy.filter(r => r.km != null).map(r => r.km);
-    const pigulki = (l, klasa) => l.map(o => `<span class="ggpill">${kr(o.c)} <b class="${klasa}">${pr(o)}</b> <small class="muted">${o.ok}/${o.oc}</small></span>`).join('');
+    const wszystkieOk = rundy.filter(r => r.ok != null), wszystkieKm = rundy.filter(r => r.km != null).map(r => r.km), zPkt = rundy.filter(r => r.pkt != null);
+    const pigulki = (l, klasa) => l.map(o => `<span class="ggpill">${kr(o.c)} <b class="${klasa}">${pr(o)}</b> <small class="muted">${pkt ? o.ile + ' rund' : o.ok + '/' + o.oc}</small></span>`).join('');
+    const poj = rundy.filter(r => r.t === 'pojedynek').length;
     return `<h2 class="vtitle">🌍 Moje kraje</h2><div class="card">
       <div class="stats4 ggstats">
-        <div class="stat"><b>${fmt(rundy.length)}</b><small>rund z Asystenta</small></div>
+        <div class="stat"><b>${fmt(rundy.length)}</b><small>${pkt ? `rund z GeoGuessr${poj ? ' · ' + fmt(poj) + ' w pojedynkach' : ''}` : 'rund z Asystenta'}</small></div>
         <div class="stat"><b>${L.length}</b><small>różnych krajów</small></div>
-        <div class="stat"><b>${wszystkieOk.length ? Math.round(wszystkieOk.filter(r => r.ok).length / wszystkieOk.length * 100) + '%' : '—'}</b><small>trafiony kraj</small></div>
+        <div class="stat"><b>${pkt ? fmt(Math.round(zPkt.reduce((a, r) => a + r.pkt, 0) / zPkt.length)) : wszystkieOk.length ? Math.round(wszystkieOk.filter(r => r.ok).length / wszystkieOk.length * 100) + '%' : '—'}</b><small>${pkt ? 'średnio pkt za rundę' : 'trafiony kraj'}</small></div>
         <div class="stat"><b>${km(med(wszystkieKm))}</b><small>typowa odległość (mediana)</small></div>
       </div>
       ${mocne.length ? `<h3 class="ggsub">💪 Najmocniejsze kraje</h3><div class="ggpills">${pigulki(mocne, 'ggbest')}</div>` : ''}
@@ -898,10 +965,11 @@
       ${!mocne.length && !slabe.length ? '<p class="muted small">Za mało rund, żeby wskazać mocne i słabe kraje — potrzeba co najmniej 2 rund w tym samym kraju.</p>' : ''}
       ${pary.length ? `<h3 class="ggsub">🔀 Najczęściej mylisz</h3><div class="ggpills">${pary.map(x => `<span class="ggpill">${kr(x.c)} → strzelasz ${kr(x.s)} <b>${x.n}×</b></span>`).join('')}</div>` : ''}
       <h3 class="ggsub">Wszystkie kraje</h3>
-      <div class="ggtablewrap"><table class="ggtable ggkraje"><thead><tr><th>Kraj</th><th>Rundy</th><th>Trafione</th><th>%</th><th>Odległość</th></tr></thead><tbody>${
-        L.sort((a, b) => b.n - a.n || (b.p ?? -1) - (a.p ?? -1)).map(o => `<tr><td>${kr(o.c)}</td><td><b>${o.n}</b></td><td>${o.oc ? o.ok + '/' + o.oc : '—'}</td><td><b>${pr(o)}</b></td><td>${km(o.m)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted small" style="margin-top:12px">Rundy od ${esc(rundy[0].d || '?')} do ${esc(rundy[rundy.length - 1].d || '?')}. „Trafione” = dobry kraj (a gdy tego nie wiadomo: strzał bliżej niż 250 km).</p>
+      <div class="ggtablewrap"><table class="ggtable ggkraje"><thead><tr><th>Kraj</th><th>Rundy</th><th>${pkt ? 'Najlepsza' : 'Trafione'}</th><th>${pkt ? 'Średnio' : '%'}</th><th>Odległość</th></tr></thead><tbody>${
+        L.sort((a, b) => b.n - a.n || (b.p ?? -1) - (a.p ?? -1)).map(o => `<tr><td>${kr(o.c)}</td><td><b>${o.n}</b></td><td>${pkt ? (o.np ? fmt(o.mx) : '—') : o.oc ? o.ok + '/' + o.oc : '—'}</td><td><b>${pr(o)}</b></td><td>${km(o.m)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted small" style="margin-top:12px">Rundy od ${esc(rundy[0].d < rundy[rundy.length - 1].d ? rundy[0].d : rundy[rundy.length - 1].d || '?')} do ${esc(rundy[0].d < rundy[rundy.length - 1].d ? rundy[rundy.length - 1].d : rundy[0].d || '?')}. ${pkt ? 'Punkty za rundę: 0–5000. Odległość to mediana, czyli typowy strzał.' : '„Trafione” = dobry kraj (a gdy tego nie wiadomo: strzał bliżej niż 250 km).'}</p>
       <div class="ggrow" style="flex-wrap:wrap">${wybor}<button class="btn" id="ggRundyDel">🗑 Usuń te dane</button></div>${blad ? `<p class="muted">⚠️ ${esc(blad)}</p>` : ''}
+      ${jak}
     </div>`;
   }
   const ggDzis = () => new Date().toISOString().slice(0, 10);
@@ -976,14 +1044,18 @@
     if ($('#ggPlik')) $('#ggPlik').onchange = e => {
       const f = e.target.files[0]; if (!f) return;
       f.text().then(t => {
-        const h = JSON.parse(t); if (!Array.isArray(h)) throw 0;
-        const rundy = h.filter(w => w && typeof w.poprawny_kod === 'string' && w.poprawny_kod.length === 2).map(w => ({
+        const h = JSON.parse(t); let rundy;
+        if (h && h.zrodlo === 'geoguessr' && Array.isArray(h.rundy)) rundy = h.rundy.filter(w => w && typeof w.c === 'string' && w.c.length === 2 && typeof w.pkt === 'number').map(w => ({ c: w.c.toLowerCase(), ok: null, pkt: w.pkt, km: typeof w.km === 'number' ? w.km : null, s: '', d: String(w.d || '').slice(0, 10), t: w.t === 'pojedynek' ? 'pojedynek' : 'gra' })).slice(0, 6000);
+        else if (Array.isArray(h)) rundy = h.filter(w => w && typeof w.poprawny_kod === 'string' && w.poprawny_kod.length === 2).map(w => ({
           c: w.poprawny_kod.toLowerCase(), ok: w.trafiony_kraj == null ? (typeof w.odleglosc_km === 'number' ? w.odleglosc_km <= 250 : null) : !!w.trafiony_kraj,
           km: typeof w.odleglosc_km === 'number' ? Math.round(w.odleglosc_km * 10) / 10 : null, s: typeof w.strzal_kraj === 'string' && w.strzal_kraj.length === 2 ? w.strzal_kraj.toLowerCase() : '', d: String(w.czas || '').slice(0, 10) })).slice(-3000);
+        else throw 0;
         if (!rundy.length) throw 0;
         store.set('ggRundy', rundy); renderProfil();
-      }).catch(() => { ggKrajeBlad = 'To nie wygląda na plik historia.json z GeoMeta Asystenta.'; renderProfil(); });
+      }).catch(() => { ggKrajeBlad = 'To nie wygląda na plik geoguessr_kraje.json ani historia.json.'; renderProfil(); });
     };
+    if ($('#ggZakladka')) $('#ggZakladka').onclick = e => { e.preventDefault(); alert('Tego przycisku się nie klika tutaj — przeciągnij go myszką na pasek zakładek, a kliknij dopiero na stronie geoguessr.com.'); };
+    if ($('#ggKopiuj')) $('#ggKopiuj').onclick = e => { navigator.clipboard.writeText('javascript:' + encodeURIComponent(ggKodSkryptu())).then(() => { e.target.textContent = 'Skopiowano ✓'; }); };
     if ($('#ggRundyDel')) $('#ggRundyDel').onclick = () => { store.set('ggRundy', []); renderProfil(); };
     $('#ggForm').onsubmit = e => {
       e.preventDefault();

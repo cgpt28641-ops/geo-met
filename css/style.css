@@ -596,3 +596,6 @@ table.rank { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .ggzle{color:#e5484d}
 .ggpill .flag,.ggkraje .flag{width:20px;height:14px;vertical-align:-2px;border-radius:2px}
 @media (max-width:560px){.ggkraje th:nth-child(3),.ggkraje td:nth-child(3){display:none}}
+.ggjak{margin:0 0 12px}.ggjak summary{cursor:pointer}.ggjak ol{margin:10px 0;padding-left:22px}.ggjak li{margin:8px 0}
+.ggzakladka{cursor:grab;border-style:dashed}
+.card>.ggjak:last-child{margin:14px 0 0}
