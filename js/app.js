@@ -868,6 +868,7 @@
     return fetch('/api/gg/' + id).then(r => r.json().catch(() => ({ error: 'Błąd odpowiedzi serwera.' })).then(d => (r.ok ? d : { error: d.error || 'Błąd ' + r.status })))
       .catch(() => ({ error: 'Brak połączenia ze stroną.' })).then(d => (ggDane[id] = d));
   }
+  const ggDzis = () => new Date().toISOString().slice(0, 10);
   function renderProfil(komunikat = '') {
     const lista = store.get('ggProfile', []).slice(0, 1);
     const liczba = v => (v == null ? '—' : fmt(v));
@@ -890,18 +891,29 @@
       const ob = od.ostatnia, obPost = ob && ob.cel ? Math.min(100, ob.postep / ob.cel * 100) : 0;
       const wyzw = (d.ostatnieWyzwania || []).slice(-7).map(x => `<span class="ggpill">${esc(x.data.slice(8, 10) + '.' + x.data.slice(5, 7))}: <b>${liczba(x.wynik)}</b></span>`).join('');
       const med = d.medale || {}, medTxt = med.zlote || med.srebrne || med.brazowe ? `🥇 ${med.zlote} · 🥈 ${med.srebrne} · 🥉 ${med.brazowe}` : '';
-      const dodatki = (dokladniej ? `<h3 class="ggsub">Dokładniej</h3><div class="stats4 ggstats">${dokladniej}</div>` : '')
+      const hist = (store.get('ggHistoria', {})[d.id] || []).filter(x => x.d < ggDzis()), dniTemu = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+      const okresy = [['ostatnio', hist[hist.length - 1]], ['7 dni', hist.filter(x => x.d <= dniTemu(7)).pop()], ['30 dni', hist.filter(x => x.d <= dniTemu(30)).pop()]].filter((o, i, a) => o[1] && a.findIndex(q => q[1] === o[1]) === i);
+      const teraz = { xp: d.xp, poziom: d.poziom, gry: g.rozegrane, rundy: g.rundy, ideal: g.idealneRundy, pjG: rk.gry, pjW: rk.wygrane, drG: (dr.rankingowe || {}).gry, drW: (dr.rankingowe || {}).wygrane, odz: od.liczba };
+      const plus = (o, k) => { const v = (teraz[k] || 0) - (o[k] || 0); return v > 0 ? '<b class="ggbest">+' + liczba(v) + '</b>' : v < 0 ? liczba(v) : '<span class="muted">0</span>'; };
+      const bilans = (o, G, W) => { const gg = (teraz[G] || 0) - (o[G] || 0), ww = (teraz[W] || 0) - (o[W] || 0); return gg > 0 ? `<b>${ww}/${gg}</b>` : '<span class="muted">—</span>'; };
+      const postep = `<h3 class="ggsub">Twój postęp</h3>` + (okresy.length ? `<div class="ggtablewrap"><table class="ggtable"><thead><tr><th>Przybyło od…</th>${okresy.map(o => `<th>${o[0]}<br><small>${esc(o[1].d.slice(8, 10) + '.' + o[1].d.slice(5, 7))}</small></th>`).join('')}</tr></thead><tbody>${
+        [['XP', o => plus(o, 'xp')], ['Poziomy', o => plus(o, 'poziom')], ['Gry', o => plus(o, 'gry')], ['Rundy za 5000 pkt', o => plus(o, 'ideal')], ['Wygrane pojedynki rank.', o => bilans(o, 'pjG', 'pjW')], ['Wygrane drużynowe rank.', o => bilans(o, 'drG', 'drW')], ['Odznaki', o => plus(o, 'odz')]]
+          .map(([n, f]) => `<tr><td>${n}</td>${okresy.map(o => `<td>${f(o[1])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+        : `<p class="muted small">Od dziś strona zapamiętuje Twoje liczby. Przy następnych wizytach zobaczysz tutaj, ile przybyło XP, gier i wygranych od ostatniego razu, z 7 i z 30 dni.</p>`);
+      const zn = d.znajomi && d.znajomi.lista && d.znajomi.lista.length ? `<h3 class="ggsub">Znajomi w GeoGuessr${d.znajomi.liczba ? ': ' + liczba(d.znajomi.liczba) : ''}</h3><div class="ggpills">${d.znajomi.lista.map(z => `<span class="ggpill">${z.kraj && byId[z.kraj] ? flag(z.kraj, 'sm') + ' ' : ''}${esc(z.nick)} · poz. <b>${z.poziom}</b></span>`).join('')}</div>` : '';
+      const dodatki = postep + (dokladniej ? `<h3 class="ggsub">Dokładniej</h3><div class="stats4 ggstats">${dokladniej}</div>` : '')
         + (znajomi ? `<h3 class="ggsub">Gry ze znajomymi</h3><div class="stats4 ggstats">${znajomi}</div>` : '')
         + (mapy ? `<h3 class="ggsub">Najlepsze wyniki na mapach</h3><div class="ggpills">${mapy}</div>` : '')
         + (wyzw ? `<h3 class="ggsub">Ostatnie wyzwania dnia</h3><div class="ggpills">${wyzw}</div>` : '')
         + (od.liczba != null ? `<h3 class="ggsub">Odznaki: ${liczba(od.liczba)}${medTxt ? ' · medale: ' + medTxt : ''}</h3>` + (ob ? `<p class="small" style="margin:0 0 4px">Ostatnia: <b>${esc(ob.nazwa)}</b> (poziom ${ob.poziom} z ${ob.poziomow}) · ${esc(ob.data)}</p>${ob.cel ? `<div class="progress"><div style="width:${obPost}%"></div></div><small class="muted">do następnego poziomu: ${liczba(ob.postep)} / ${liczba(ob.cel)}</small>` : ''}` : '') : '')
+        + zn
         + (inne.ostatniaWizyta ? `<p class="muted small" style="margin-top:10px">Ostatnio w GeoGuessr: ${esc(inne.ostatniaWizyta)} · konto ${esc(d.konto || '')}</p>` : '');
       const wiersze = tryb('Pojedynki rankingowe', pj.rankingowe && { ...pj.rankingowe, srOdlegloscKm: null }) + tryb('· z poruszaniem', pj.ruch) + tryb('· bez ruchu', pj.bezRuchu) + tryb('· NMPZ', pj.nmpz)
         + tryb('Pojedynki nierankingowe', pj.nierankingowe) + tryb('Drużynowe rankingowe', dr.rankingowe) + tryb('· z poruszaniem', dt.ruch) + tryb('· bez ruchu', dt.bezRuchu) + tryb('· NMPZ', dt.nmpz) + tryb('Drużynowe nierankingowe', dr.nierankingowe);
       return `<div class="card ggcard">
-        <div class="gghead">${d.kraj ? flag(d.kraj, 'sm') : ''}<b>${esc(d.nick || p.id)}</b><span class="muted">${esc(d.tytul || '')}${d.klub ? ' · klub ' + esc(d.klub) : ''}</span>
+        <div class="gghead">${d.kraj ? flag(d.kraj, 'sm') : ''}<b>${esc(d.nick || p.id)}</b><span class="muted">${esc(d.tytul || '')}${d.klub ? ' · klub ' + esc(d.klub) + (d.klubTag ? ' [' + esc(d.klubTag) + ']' : '') : ''}</span>
           <a class="muted small" href="https://www.geoguessr.com/user/${d.id}" target="_blank" rel="noopener">profil ↗</a><button class="btn-x" data-ggdel="${d.id}" title="Usuń">✕</button></div>
-        <div class="gglevel"><b>Poziom ${liczba(d.poziom)}</b><div class="progress"><div style="width:${post}%"></div></div><small class="muted">${liczba(d.xp - d.xpPoziomu)} / ${liczba(d.xpNastepnego - d.xpPoziomu)} XP · w GeoGuessr od ${esc((d.dolaczyl || '').slice(0, 7))}</small></div>
+        <div class="gglevel"><b>Poziom ${liczba(d.poziom)}</b><div class="progress"><div style="width:${post}%"></div></div><small class="muted">${liczba(d.xp - d.xpPoziomu)} / ${liczba(d.xpNastepnego - d.xpPoziomu)} XP · do poziomu ${liczba(d.poziom + 1)} brakuje <b>${liczba(d.xpNastepnego - d.xp)} XP</b> · w GeoGuessr od ${esc((d.dolaczyl || '').slice(0, 7))}</small></div>
         <div class="stats4 ggstats">
           <div class="stat"><b>${liczba(g.sredniWynik)}</b><small>średni wynik gry</small></div>
           <div class="stat"><b>${liczba(g.najlepszaGra)}</b><small>najlepsza gra</small></div>
@@ -934,6 +946,11 @@
     };
     $$('[data-ggdel]').forEach(b => b.onclick = () => { store.set('ggProfile', store.get('ggProfile', []).filter(p => p.id !== b.dataset.ggdel)); delete ggDane[b.dataset.ggdel]; renderProfil(); });
     lista.filter(p => !ggDane[p.id]).forEach(p => ggPobierz(p.id).then(d => {
+      if (d && !d.error && d.gry) {
+        const h = store.get('ggHistoria', {}), l = (h[p.id] || []).filter(x => x.d !== ggDzis()), pj = (d.pojedynki || {}).rankingowe || {}, dr = (d.druzynowe || {}).rankingowe || {};
+        l.push({ d: ggDzis(), xp: d.xp, poziom: d.poziom, gry: d.gry.rozegrane, rundy: d.gry.rundy, ideal: d.gry.idealneRundy, pjG: pj.gry, pjW: pj.wygrane, drG: dr.gry, drW: dr.wygrane, odz: (d.odznaki || {}).liczba });
+        h[p.id] = l.slice(-400); store.set('ggHistoria', h);
+      }
       if (d && d.nick && p.nick !== d.nick) store.set('ggProfile', store.get('ggProfile', []).map(x => (x.id === p.id ? { ...x, nick: d.nick } : x)));
       if (location.hash.slice(1).split('/')[0] === 'profil') renderProfil();
     }));

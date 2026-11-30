@@ -112,12 +112,15 @@ function dodatkiGG(html, blok, pole, gry) {
       postep: pole(/current:(\d+)/, ostatnia), cel: pole(/target:(\d+)/, ostatnia), nastepna: pole(/nextLevelDescription:"([^"]*)"/, ostatnia), data: (pole(/awarded:"([^"]*)"/, ostatnia) || '').slice(0, 10) } : null },
     medale: { zlote: med.medalCountGold || 0, srebrne: med.medalCountSilver || 0, brazowe: med.medalCountBronze || 0 },
     inne: { infinity: pole(/infinityGamesPlayed:(\d+)/), serie: pole(/streakGamesPlayed:(\d+)/), battleRoyale: br, ostatniaWizyta: (pole(/lastVisitDateTime:"([^"]*)"/) || '').slice(0, 10), zweryfikowany: pole(/isVerified:(![01])/, html.slice(html.indexOf('userProfile:'))) === true },
+    klubTag: pole(/clubTag:"([^"]*)"/), klubPoziom: pole(/club:\$R\[\d+\]=\{tag:"[^"]*",clubId:"[^"]*",level:(\d+)/),
+    znajomi: (() => { const i = html.indexOf('friends:$R['); if (i < 0) return null; const t = html.slice(i, html.indexOf('userTrophies', i) > 0 ? html.indexOf('userTrophies', i) : i + 20000);
+      return { liczba: pole(/\bcount:(\d+)/, t), lista: [...t.matchAll(/nick:"([^"]*)",created:"[^"]*",userId:"[0-9a-f]{24}"[\s\S]*?countryCode:"(\w*)"[\s\S]*?progress:\$R\[\d+\]=\{xp:\d+,level:(\d+)/g)].map(m => ({ nick: m[1], kraj: m[2].toLowerCase(), poziom: +m[3] })) }; })(),
     ostatnieWyzwania: [...dzienneTekst.matchAll(/totalScore:(\d+),date:"([^"]*)"/g)].map(m => ({ wynik: +m[1], data: m[2].slice(0, 10) })),
   };
 }
 
 async function profilGG(id, request, waitUntil) {
-  const klucz = new Request(new URL('/api/gg/' + id + '?w=2', request.url).toString());
+  const klucz = new Request(new URL('/api/gg/' + id + '?w=3', request.url).toString());
   const pamiec = typeof caches !== 'undefined' && caches.default ? caches.default : null;
   if (pamiec) { const trafienie = await pamiec.match(klucz); if (trafienie) return trafienie; }
   let res;
