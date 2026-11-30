@@ -290,7 +290,7 @@ def czytaj_napisy(obrazy: list, kandydaci: list | None = None) -> list[dict]:
             # Pierwsze czytanie w pełnej rozdzielczości: w teście pomniejszanie (nawet do 1600 px) gubiło małe tablice z nazwami miast.
             # Na monitorach większych niż Full HD zrzut jest zmniejszany do 1920 px szerokości: napisy są wtedy tej samej wielkości
             # co na Full HD, a karta graficzna nie dostaje 2–4 razy więcej pracy (to zacinało grę na dużych monitorach).
-            sk = min(1.0, 1920 / w)
+            sk = min(1.0, max(1920 / w, 1080 / h))      # na monitorze panoramicznym (21:9) liczy się wysokość: 3440x1440 → 2580x1080
             maly = np.asarray(Image.fromarray(px).resize((int(w * sk), int(h * sk)), Image.BILINEAR)) if sk < 1 else px
             pierwsze = [([[q[0] / sk, q[1] / sk] for q in ramka], t, pw) for ramka, t, pw in ocr.readtext(maly, text_threshold=0.5, low_text=0.3)]
             odczyty = [(t, float(pw)) for _, t, pw in pierwsze]
