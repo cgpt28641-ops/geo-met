@@ -64,6 +64,28 @@ def _zaladuj_naprawde():
         pass
     model = CLIPModel.from_pretrained(MODEL).to(urz).eval()
     proc = CLIPProcessor.from_pretrained(MODEL)
+    polowa = False
+    if urz == "cuda":
+        # Połowa precyzji na karcie graficznej: model zajmuje o połowę mniej pamięci karty i liczy szybciej, wyniki są praktycznie te same.
+        # Na próbę liczymy jeden obraz — gdyby coś nie zadziałało, wracamy do pełnej precyzji.
+        try:
+            model.half()
+            h1 = model.vision_model.register_forward_pre_hook(lambda m, a, k: (a, {**k, "pixel_values": k["pixel_values"].half()}) if "pixel_values" in k else None, with_kwargs=True)
+            h2 = model.visual_projection.register_forward_hook(lambda m, a, o: o.float())
+            h3 = model.text_projection.register_forward_hook(lambda m, a, o: o.float())
+            with torch.no_grad():
+                from PIL import Image as _I
+                proba = proc(images=[_I.new("RGB", (336, 336), (90, 120, 150))], return_tensors="pt").to(urz)
+                wynik_proby = model.visual_projection(model.vision_model(**proba).pooler_output)
+            if not bool(torch.isfinite(wynik_proby).all()):
+                raise ValueError("wynik próby nie jest liczbą")
+            polowa = True
+        except Exception as e:
+            silnik.log(f"połowa precyzji niedostępna ({type(e).__name__}: {e}) — zostaje pełna")
+            for h in (locals().get("h1"), locals().get("h2"), locals().get("h3")):
+                if h is not None:
+                    h.remove()
+            model.float()
     with torch.no_grad():
         wej = proc(text=[f"A Street View photo in {k['en']}." for k in kraje()], return_tensors="pt", padding=True).to(urz)
         t = model.text_projection(model.text_model(**wej).pooler_output)
@@ -71,7 +93,7 @@ def _zaladuj_naprawde():
     _stan.update(model=model, proc=proc, tekst=t, urz=urz, torch=torch)
     try:
         karta = torch.cuda.get_device_name(0) if urz == "cuda" else "brak (procesor)"
-        silnik.log(f"model wczytany · torch {torch.__version__} · urządzenie {urz} · karta: {karta} · czytanie napisów: {napisy_dostepne()}")
+        silnik.log(f"model wczytany · torch {torch.__version__} · urządzenie {urz} · karta: {karta} · połowa precyzji: {polowa} · czytanie napisów: {napisy_dostepne()}")
     except Exception:
         pass
 
@@ -112,6 +134,34 @@ _gpu = threading.RLock()          # jedna ciężka operacja naraz (analiza w tle
 _pamiec_emb: dict = {}            # opis (wektory) już policzony dla danego zrzutu: cały widok + trzy fragmenty
 
 
+def _oddech(ile: float = 0.025) -> None:
+    """Krótka przerwa między kawałkami pracy na karcie graficznej — w tym czasie karta rysuje klatki gry."""
+    if _stan.get("urz") == "cuda":
+        import time
+        time.sleep(ile)
+
+
+def _czytaj_kaflami(ocr, obraz, **opcje) -> list:
+    """Czyta napisy z szerokiego obrazu po kawałku (kafle ok. 1300 px z zakładką), z przerwą między kaflami.
+    Jedno czytanie całego ekranu zajmowało kartę na dłuższą chwilę i gra się zacinała; wynik jest taki sam."""
+    w = obraz.shape[1]
+    if w <= 1500:
+        return ocr.readtext(obraz, **opcje)
+    ile = -(-(w - 240) // 1060)
+    krok = (w - 240) / ile
+    wynik = []
+    for i in range(ile):
+        a, b = int(i * krok), min(w, int(i * krok + krok + 240))
+        lewa = a + (120 if i > 0 else 0)             # napis należy do kafla, w którego „własnej” części leży jego środek
+        prawa = b - (120 if i < ile - 1 else 0)
+        for ramka, t, pw in ocr.readtext(obraz[:, a:b], **opcje):
+            sx = sum(q[0] for q in ramka) / len(ramka) + a
+            if lewa <= sx < prawa or (i == ile - 1 and sx >= prawa):
+                wynik.append(([[q[0] + a, q[1]] for q in ramka], t, pw))
+        _oddech(0.04)
+    return wynik
+
+
 def _osadzenia(obrazy: list) -> list:
     """Wektory modelu dla zrzutów (dla każdego: cały widok i trzy fragmenty). Brakujące liczone są razem, w jednym przejściu."""
     _zaladuj()
@@ -122,8 +172,14 @@ def _osadzenia(obrazy: list) -> list:
         with torch.no_grad():
             for start in range(0, len(brak), 1):          # po jednym zrzucie (4 obrazy) naraz: większe porcje zapychały pamięć karty (5 z 6 GB) i spowalniały
                 porcja = brak[start:start + 1]
-                wej = proc(images=[f for img in porcja for f in _fragmenty(img)], return_tensors="pt").to(_stan["urz"])
-                o = model.visual_projection(model.vision_model(**wej).pooler_output)
+                # po dwa obrazy naraz z krótką przerwą: karta nie jest zajęta jednym długim zadaniem, więc gra dostaje swoje klatki
+                kawalki = []
+                frag = [f for img in porcja for f in _fragmenty(img)]
+                for k in range(0, len(frag), 2):
+                    wej = proc(images=frag[k:k + 2], return_tensors="pt").to(_stan["urz"])
+                    kawalki.append(model.visual_projection(model.vision_model(**wej).pooler_output))
+                    _oddech()
+                o = torch.cat(kawalki)
                 o = (o / o.norm(dim=-1, keepdim=True)).float()
                 for i, img in enumerate(porcja):
                     _pamiec_emb[id(img)] = (img, o[i * 4:i * 4 + 4])
@@ -292,7 +348,7 @@ def czytaj_napisy(obrazy: list, kandydaci: list | None = None) -> list[dict]:
             # co na Full HD, a karta graficzna nie dostaje 2–4 razy więcej pracy (to zacinało grę na dużych monitorach).
             sk = min(1.0, max(1920 / w, 1080 / h))      # na monitorze panoramicznym (21:9) liczy się wysokość: 3440x1440 → 2580x1080
             maly = np.asarray(Image.fromarray(px).resize((int(w * sk), int(h * sk)), Image.BILINEAR)) if sk < 1 else px
-            pierwsze = [([[q[0] / sk, q[1] / sk] for q in ramka], t, pw) for ramka, t, pw in ocr.readtext(maly, text_threshold=0.5, low_text=0.3)]
+            pierwsze = [([[q[0] / sk, q[1] / sk] for q in ramka], t, pw) for ramka, t, pw in _czytaj_kaflami(ocr, maly, text_threshold=0.5, low_text=0.3)]
             odczyty = [(t, float(pw)) for _, t, pw in pierwsze]
             # gdzie na zrzucie leży każdy napis (do podświetlania na podglądzie)
             ramki = [(int(min(q[0] for q in ra)), int(min(q[1] for q in ra)), int(max(q[0] for q in ra)), int(max(q[1] for q in ra)), t, float(pw)) for ra, t, pw in pierwsze]

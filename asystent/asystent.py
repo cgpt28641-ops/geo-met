@@ -33,7 +33,7 @@ SKROTY = {**{f"F{i}": f"f{i}" for i in range(1, 13)},
           "Insert": "insert", "Home": "home", "End": "end", "Page Up": "page up", "Page Down": "page down", "Pause": "pause", "Brak": ""}
 KOLOR_SZARY = "#95a0b8"
 KOLOR_KARTY = "#16203a"
-WERSJA = "31.3"
+WERSJA = "31.4"
 
 
 class Asystent:
