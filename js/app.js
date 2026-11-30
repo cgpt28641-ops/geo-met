@@ -69,6 +69,7 @@
     if (['nauka', 'kraje', 'porownaj', 'poradniki'].includes(view)) store.set('tab', view);
   }
   addEventListener('hashchange', route);
+  addEventListener('geometa-wtyczka', () => { const v = location.hash.slice(1).split('/')[0]; if (v === 'profil') renderProfil(); else if (!v || v === 'nauka') renderNauka(); });
 
   // ═════════ KRAJE ═════════
   let learned = new Set(store.get('learned', []));
@@ -123,9 +124,10 @@
     if ($('#deepBtn')) { $('#deepBtn').onclick = () => deepSearch(filt.q); if (deepIndex) deepSearch(filt.q); }
     renderCountryMap(ok);
 
+    const mojeK = (ggMoje() || { k: {} }).k;
     const card = c => `<a class="ccard ${learned.has(c.id) ? 'learned' : ''}" href="#kraj/${c.id}">
         <div class="ccard-head">${flag(c.id)}<div><h3>${esc(c.name)}</h3><div class="sub">${c.drive === 'L' ? '⬅️ lewostronny' : '➡️ prawostronny'} · ${c.domain}</div></div></div>
-        <div class="tags"><span class="tag d${c.diff}">${DIFF[c.diff]}</span>${c.minor ? '<span class="tag">terytorium</span>' : ''}<span class="tag">${allClues(c).length} wskazówek</span></div>
+        <div class="tags"><span class="tag d${c.diff}">${DIFF[c.diff]}</span>${c.minor ? '<span class="tag">terytorium</span>' : ''}<span class="tag">${allClues(c).length} wskazówek</span>${mojeK[c.id] && mojeK[c.id].p != null ? `<span class="tag ${mojeK[c.id].ocena}" title="Twoja średnia z ${mojeK[c.id].n} rund w GeoGuessr">Ty: ${mojeK[c.id].txt}</span>` : ''}</div>
         <p>${esc(c.summary || '')}</p>
       </a>`;
 
@@ -214,6 +216,7 @@
           <div class="tags"><span class="tag">${c.region}</span><span class="tag d${c.diff}">${DIFF[c.diff]}</span>${c.minor ? '<span class="tag">małe terytorium</span>' : ''}</div>
           <h1>${esc(c.name)}</h1>
           <p class="cp-summary">${esc(c.summary || '')}</p>
+          ${(m => (m && m.k[c.id] ? `<p class="mojewyniki ${m.k[c.id].ocena}">📊 Twoje wyniki tutaj: <b>${m.k[c.id].txt}</b> średnio · ${m.k[c.id].n} ${m.k[c.id].n === 1 ? 'runda' : 'rund'}${m.k[c.id].m != null ? ' · typowo ' + fmt(Math.round(m.k[c.id].m)) + ' km od celu' : ''}${m.k[c.id].ocena === 'd3' ? ' — warto poćwiczyć' : m.k[c.id].ocena === 'd1' ? ' — mocny kraj 💪' : ''}</p>` : ''))(ggMoje())}
         </div>
       </div>
       <div class="facts">
@@ -826,9 +829,22 @@
       return `<div class="rstat"><span>${r}</span><div class="progress"><div style="width:${cards.length ? m / cards.length * 100 : 0}%"></div></div><small>${m}/${cards.length}</small></div>`;
     }).join('');
     const days = Array.from({ length: 14 }, (_, i) => today() - 13 + i).map(d => `<span class="day ${act[d] >= GOAL ? 'full' : act[d] ? 'some' : ''}" title="${act[d] || 0} odpowiedzi"></span>`).join('');
+    const moje = ggMoje(), nick = (store.get('ggProfile', [])[0] || {}).nick;
+    let dlaCiebie = '', slabeKraje = [];
+    if (moje && moje.slabe.length) {
+      slabeKraje = moje.slabe.map(o => byId[o.c]);
+      const ids = new Set(slabeKraje.map(c => c.id));
+      const lekcje = LESSONS.map(l => ({ l, ile: l.countries.filter(c => ids.has(c.id)).length })).filter(x => x.ile && !(L[x.l.id] >= 80)).sort((a, b) => b.ile - a.ile).slice(0, 2);
+      dlaCiebie = `<div class="card dlaciebie"><h2>🎯 Dla Ciebie${nick ? ', ' + esc(nick) : ''}</h2>
+        <p class="muted small">Na podstawie ${fmt(moje.rund)} Twoich rund z GeoGuessr. Tu tracisz najwięcej punktów:</p>
+        <div class="ggpills">${moje.slabe.map(o => `<a class="ggpill" href="#kraj/${o.c}">${flag(o.c, 'sm')} ${esc(byId[o.c].name)} <b class="ggzle">${o.txt}</b></a>`).join('')}</div>
+        <div class="ggrow" style="flex-wrap:wrap;margin-top:12px"><button class="btn primary" id="mojePhoto">📸 Ćwicz zdjęcia z tych krajów</button><button class="btn" id="mojeFc">🃏 Fiszki z tych krajów</button>
+          ${lekcje.map(x => `<a class="btn" href="#lekcja/${x.l.id}">📘 Lekcja: ${esc(x.l.title)}</a>`).join('')}</div>
+        ${moje.mocne.length ? `<p class="muted small" style="margin:12px 0 0">💪 Najlepiej Ci idzie: ${moje.mocne.map(o => `${esc(byId[o.c].name)} (${o.txt})`).join(', ')}. <a href="#profil">Wszystkie statystyki →</a></p>` : ''}</div>`;
+    } else if (moje) dlaCiebie = `<div class="card dlaciebie"><h2>🎯 Dla Ciebie${nick ? ', ' + esc(nick) : ''}</h2><p class="muted small">Mam ${fmt(moje.rund)} Twoich rund, ale na razie żaden kraj nie wypada słabo (potrzeba min. 2 rund w kraju). <a href="#profil">Zobacz statystyki →</a></p></div>`;
     $('#v-nauka').innerHTML = `
       <div class="hero hero-sm">
-        <h1>Cześć! Gotowy na trening? 🌍</h1>
+        <h1>Cześć${nick ? ', ' + esc(nick) : ''}! Gotowy na trening? 🌍</h1>
         <div class="stats4">
           <div class="stat"><b>🔥 ${st}</b><small>${st === 1 ? 'dzień' : 'dni'} z rzędu</small></div>
           <div class="stat"><b>${t}/${GOAL}</b><small>dzisiejszy cel</small><div class="progress light"><div style="width:${Math.min(100, t / GOAL * 100)}%"></div></div></div>
@@ -837,6 +853,7 @@
         </div>
         <div class="days" title="Ostatnie 14 dni">${days}</div>
       </div>
+      ${dlaCiebie}
       <div class="actions-grid">
         <a class="action big" href="#lekcja/${nextL.id}"><span class="ai">▶️</span><b>Kontynuuj ścieżkę</b><small>Lekcja: ${esc(nextL.title)} — ${nextL.countries.map(c => esc(c.name)).join(', ')}</small></a>
         <button class="action" id="goReview"><span class="ai">🔁</span><b>Powtórki na dziś</b><small>${dueCount ? dueCount + ' kart czeka' : 'brak zaległych — weź nowe karty'}</small></button>
@@ -859,6 +876,8 @@
     $('#goPhoto').onclick = () => { location.hash = 'quiz'; startQuiz({ pool: C.filter(c => !c.minor), n: 10, types: ['photo'], title: 'Zdjęcia' }); };
     $('#goMix').onclick = () => { location.hash = 'quiz'; startQuiz({ pool: C.filter(c => !c.minor), n: 10, types: ['clue', 'clue', 'photo', 'flag', 'drive'], title: 'Szybki quiz' }); };
     $('#goMistakes').onclick = () => { location.hash = 'quiz'; $('#qMistakes').click(); };
+    if ($('#mojePhoto')) $('#mojePhoto').onclick = () => { location.hash = 'quiz'; startQuiz({ pool: slabeKraje, n: 10, types: ['photo'], title: 'Moje słabe kraje' }); };
+    if ($('#mojeFc')) $('#mojeFc').onclick = () => { fc.only = slabeKraje.map(c => c.id); fc.extra = true; fcSet.mode = 'clue'; $('#fcMode').value = 'clue'; location.hash = 'fiszki'; fcNext(); };
   }
 
   // ═════════ PROFIL GEOGUESSR ═════════
@@ -867,6 +886,15 @@
   function ggPobierz(id) {
     return fetch('/api/gg/' + id).then(r => r.json().catch(() => ({ error: 'Błąd odpowiedzi serwera.' })).then(d => (r.ok ? d : { error: d.error || 'Błąd ' + r.status })))
       .catch(() => ({ error: 'Brak połączenia ze stroną.' })).then(d => (ggDane[id] = d));
+  }
+  // wyniki gracza w krajach (z wtyczki / pliku): c → { n, p, m } + listy mocnych i słabych, tylko krajów znanych stronie
+  function ggMoje() {
+    const rundy = store.get('ggRundy', []); if (!rundy.length) return null;
+    const pkt = rundy.some(r => r.pkt != null), k = {};
+    for (const r of rundy) { const o = (k[r.c] = k[r.c] || { c: r.c, n: 0, sp: 0, il: 0, km: [] }); o.n++; if (pkt ? r.pkt != null : r.ok != null) { o.il++; o.sp += pkt ? r.pkt : (r.ok ? 1 : 0); } if (r.km != null) o.km.push(r.km); }
+    for (const o of Object.values(k)) { o.p = o.il ? o.sp / o.il : null; o.km.sort((a, b) => a - b); o.m = o.km.length ? o.km[Math.floor((o.km.length - 1) / 2)] : null; o.txt = o.p == null ? '—' : pkt ? fmt(Math.round(o.p)) + ' pkt' : Math.round(o.p * 100) + '%'; o.ocena = o.p == null || o.il < 2 ? '' : o.p >= (pkt ? 3500 : 0.7) ? 'd1' : o.p < (pkt ? 2500 : 0.5) ? 'd3' : ''; }
+    const znane = Object.values(k).filter(o => byId[o.c] && o.il >= 2);
+    return { pkt, k, rund: rundy.length, slabe: znane.filter(o => o.p < (pkt ? 3500 : 0.7)).sort((a, b) => a.p - b.p || b.il - a.il).slice(0, 8), mocne: znane.filter(o => o.p >= (pkt ? 3500 : 0.7)).sort((a, b) => b.p - a.p).slice(0, 5) };
   }
   let ggKrajeBlad = '';
   // Skrypt uruchamiany przez użytkownika NA STRONIE geoguessr.com (zakładka w przeglądarce). Czyta historię gier zalogowanego
@@ -930,15 +958,22 @@
 
   function ggKraje() {
     const rundy = store.get('ggRundy', []), blad = ggKrajeBlad; ggKrajeBlad = '';
-    const wybor = `<label class="btn ${rundy.length ? '' : 'primary'}" style="cursor:pointer">${rundy.length ? '🔄 Wczytaj nowszy plik' : '📂 Wczytaj pobrany plik'}<input id="ggPlik" type="file" accept=".json,application/json" hidden></label>`;
-    const jak = `<details class="ggjak" ${rundy.length ? '' : 'open'}><summary><b>Jak pobrać swoje kraje z GeoGuessr</b> (na komputerze, ok. 2 minuty)</summary>
+    const wybor = '';
+    const wt = store.get('ggWtyczka', null);
+    const stanWt = wt ? `<p class="ggwt ok">✅ Wtyczka GeoMeta jest połączona${wt.rund ? ` · ${fmt(wt.rund)} rund${wt.zsynchronizowano ? ' · ostatnio odświeżone ' + esc(wt.zsynchronizowano.slice(0, 10)) : ''}` : ' — otwórz teraz <b>geoguessr.com</b> (zalogowany), a wtyczka sama pobierze Twoje gry. Potem wróć tutaj.'}${wt.blad ? `<br><span class="muted small">⚠️ Ostatnia próba się nie udała (${esc(wt.blad)}) — przepisz ten komunikat autorowi strony.</span>` : ''}</p>` : '';
+    const jak = `${stanWt}<details class="ggjak" ${rundy.length || wt ? '' : 'open'}><summary><b>${wt ? 'Instrukcja wtyczki i inne sposoby' : 'Jak to włączyć — wtyczka do przeglądarki'}</b> (na komputerze, raz, ok. 2 minuty)</summary>
       <ol>
-        <li>Przeciągnij ten przycisk myszką na pasek zakładek przeglądarki (gdy paska nie widać: Ctrl+Shift+B): <a class="btn ggzakladka" id="ggZakladka" href="javascript:${encodeURIComponent(ggKodSkryptu())}" title="Przeciągnij mnie na pasek zakładek">⭐ Moje kraje GeoGuessr</a></li>
-        <li>Otwórz <b>geoguessr.com</b> i upewnij się, że jesteś zalogowany.</li>
-        <li>Będąc na stronie GeoGuessr, kliknij zakładkę „⭐ Moje kraje GeoGuessr”. W rogu pojawi się okienko z postępem (do 300 ostatnich gier).</li>
-        <li>Gdy skończy, przeglądarka zapisze plik <b>geoguessr_kraje.json</b>. Wróć tutaj i kliknij „Wczytaj pobrany plik”.</li>
+        <li><a class="btn primary" href="wtyczka/geometa-wtyczka.zip" download>⬇️ Pobierz wtyczkę GeoMeta</a> i rozpakuj pobrany plik (prawy przycisk → „Wyodrębnij wszystkie”).</li>
+        <li>W przeglądarce (Chrome, Edge, Opera, Brave) wpisz w pasku adresu <b>chrome://extensions</b> i włącz u góry <b>Tryb dewelopera</b>.</li>
+        <li>Kliknij <b>Załaduj rozpakowane</b> i wskaż rozpakowany folder <b>geometa-wtyczka</b> (ten, w którym jest plik manifest.json).</li>
+        <li>Otwórz <b>geoguessr.com</b> i bądź zalogowany. Za pierwszym razem w rogu pojawi się okienko z postępem (do 300 ostatnich gier).</li>
+        <li>Wróć na tę stronę — profil i kraje pokażą się same. Później wtyczka dociąga nowe gry sama, gdy wejdziesz na GeoGuessr.</li>
       </ol>
-      <p class="muted small">Zakładka działa tylko w Twojej przeglądarce i czyta Twoją własną historię gier — hasło ani logowanie nigdzie nie trafiają, a plik zostaje u Ciebie. Znajomy robi to samo u siebie i widzi tylko swoje. Nie przeciąga się? <button class="btn" id="ggKopiuj" type="button">Skopiuj kod</button> i wklej go jako adres nowej zakładki. Można też wczytać plik <b>historia.json</b> z GeoMeta Asystenta.</p></details>`;
+      <p class="muted small">Wtyczka działa tylko w Twojej przeglądarce: czyta Twoją własną historię zakończonych gier i przekazuje ją tej stronie. Hasło ani logowanie nigdzie nie trafiają, nic nie jest wysyłane na żaden serwer. Znajomy instaluje wtyczkę u siebie i widzi tylko swoje dane. Nie usuwaj rozpakowanego folderu — przeglądarka z niego korzysta.</p>
+      <details class="ggjak"><summary>Bez wtyczki: zakładka albo plik</summary>
+        <p class="small">Przeciągnij na pasek zakładek: <a class="btn ggzakladka" id="ggZakladka" href="javascript:${encodeURIComponent(ggKodSkryptu())}" title="Przeciągnij mnie na pasek zakładek">⭐ Moje kraje GeoGuessr</a>, kliknij ją na geoguessr.com, a zapisany plik <b>geoguessr_kraje.json</b> wczytaj poniżej. <button class="btn" id="ggKopiuj" type="button">Skopiuj kod zakładki</button> Można też wczytać <b>historia.json</b> z GeoMeta Asystenta.</p>
+        <label class="btn" style="cursor:pointer">📂 Wczytaj plik<input id="ggPlik" type="file" accept=".json,application/json" hidden></label>
+      </details></details>`;
     if (!rundy.length) return `<h2 class="vtitle">🌍 Moje kraje</h2><div class="card">${jak}${wybor}${blad ? `<p class="muted">⚠️ ${esc(blad)}</p>` : ''}</div>`;
     const med = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.floor((b.length - 1) / 2)] : null; };
     const pkt = rundy.some(r => r.pkt != null), k = {};
@@ -968,7 +1003,7 @@
       <div class="ggtablewrap"><table class="ggtable ggkraje"><thead><tr><th>Kraj</th><th>Rundy</th><th>${pkt ? 'Najlepsza' : 'Trafione'}</th><th>${pkt ? 'Średnio' : '%'}</th><th>Odległość</th></tr></thead><tbody>${
         L.sort((a, b) => b.n - a.n || (b.p ?? -1) - (a.p ?? -1)).map(o => `<tr><td>${kr(o.c)}</td><td><b>${o.n}</b></td><td>${pkt ? (o.np ? fmt(o.mx) : '—') : o.oc ? o.ok + '/' + o.oc : '—'}</td><td><b>${pr(o)}</b></td><td>${km(o.m)}</td></tr>`).join('')}</tbody></table></div>
       <p class="muted small" style="margin-top:12px">Rundy od ${esc(rundy[0].d < rundy[rundy.length - 1].d ? rundy[0].d : rundy[rundy.length - 1].d || '?')} do ${esc(rundy[0].d < rundy[rundy.length - 1].d ? rundy[rundy.length - 1].d : rundy[0].d || '?')}. ${pkt ? 'Punkty za rundę: 0–5000. Odległość to mediana, czyli typowy strzał.' : '„Trafione” = dobry kraj (a gdy tego nie wiadomo: strzał bliżej niż 250 km).'}</p>
-      <div class="ggrow" style="flex-wrap:wrap">${wybor}<button class="btn" id="ggRundyDel">🗑 Usuń te dane</button></div>${blad ? `<p class="muted">⚠️ ${esc(blad)}</p>` : ''}
+      <div class="ggrow" style="flex-wrap:wrap"><button class="btn" id="ggRundyDel">🗑 Usuń te dane</button></div>${blad ? `<p class="muted">⚠️ ${esc(blad)}</p>` : ''}
       ${jak}
     </div>`;
   }

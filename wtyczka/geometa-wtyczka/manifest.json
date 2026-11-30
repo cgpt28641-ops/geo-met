@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "GeoMeta — moje statystyki GeoGuessr",
+  "version": "1.0",
+  "description": "Zbiera Twoje własne wyniki z historii gier GeoGuessr (kraj, punkty, odległość) i pokazuje je na stronie GeoMeta. Dane zostają w Twojej przeglądarce.",
+  "icons": { "48": "ikona48.png", "128": "ikona128.png" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.geoguessr.com/*", "https://game-server.geoguessr.com/*", "https://geo-met.pages.dev/*"],
+  "content_scripts": [
+    { "matches": ["https://www.geoguessr.com/*"], "js": ["geoguessr.js"], "run_at": "document_idle" },
+    { "matches": ["https://geo-met.pages.dev/*"], "js": ["geometa.js"], "run_at": "document_start" }
+  ]
+}

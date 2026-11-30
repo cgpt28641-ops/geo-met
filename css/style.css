@@ -599,3 +599,9 @@ table.rank { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .ggjak{margin:0 0 12px}.ggjak summary{cursor:pointer}.ggjak ol{margin:10px 0;padding-left:22px}.ggjak li{margin:8px 0}
 .ggzakladka{cursor:grab;border-style:dashed}
 .card>.ggjak:last-child{margin:14px 0 0}
+.ggwt{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:rgba(15,169,104,.12);border:1px solid rgba(15,169,104,.35)}
+.ggjak .ggjak{margin-top:10px}
+.dlaciebie{margin:14px 0}.dlaciebie h2{margin:0 0 4px;font-size:1.15rem}
+a.ggpill{text-decoration:none;color:inherit}a.ggpill:hover{border-color:rgba(127,127,127,.6)}
+.mojewyniki{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:rgba(127,127,127,.1);font-size:.95rem;display:inline-block}
+.mojewyniki.d3{background:rgba(229,72,77,.12)}.mojewyniki.d1{background:rgba(15,169,104,.12)}
