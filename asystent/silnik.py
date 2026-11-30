@@ -101,14 +101,23 @@ def zapisz_ustawienia(cfg: dict) -> None:
 
 # ───────────────────────── zrzuty ekranu ─────────────────────────
 
+def kolejnosc_monitorow(monitory: list) -> list:
+    """Monitory w kolejności: 1 = główny w Windows (ten, którego lewy górny róg to punkt 0,0), dalej pozostałe od lewej.
+    Biblioteka od zrzutów podaje je w innej, przypadkowej kolejności — przez to „1” bywało drugim ekranem."""
+    prawdziwe = list(monitory[1:]) or list(monitory)
+    glowny = [m for m in prawdziwe if m["left"] == 0 and m["top"] == 0][:1]
+    reszta = sorted((m for m in prawdziwe if m not in glowny), key=lambda m: (m["left"], m["top"]))
+    return glowny + reszta
+
+
 def zrob_zrzut(monitor: int = 1, zaslon: list | None = None) -> Image.Image:
     """Zrzut wybranego monitora. zaslon: prostokąty (x0, y0, x1, y1) we współrzędnych ekranu do zamalowania
     (okienko asystenta, gdy system nie potrafi go pominąć przy zrzucie)."""
     import mss  # import tutaj, żeby testy bez ekranu nie wymagały mss
 
     with mss.mss() as sct:
-        mons = sct.monitors
-        m = mons[monitor] if 0 < monitor < len(mons) else mons[1]
+        mons = kolejnosc_monitorow(sct.monitors)
+        m = mons[monitor - 1] if 0 < monitor <= len(mons) else mons[0]
         shot = sct.grab(m)
         img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
     for x0, y0, x1, y1 in zaslon or []:

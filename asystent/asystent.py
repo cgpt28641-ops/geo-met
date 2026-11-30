@@ -33,7 +33,7 @@ SKROTY = {**{f"F{i}": f"f{i}" for i in range(1, 13)},
           "Insert": "insert", "Home": "home", "End": "end", "Page Up": "page up", "Page Down": "page down", "Pause": "pause", "Brak": ""}
 KOLOR_SZARY = "#95a0b8"
 KOLOR_KARTY = "#16203a"
-WERSJA = "31.2"
+WERSJA = "31.3"
 
 
 class Asystent:
@@ -1248,7 +1248,7 @@ class Asystent:
         try:
             import mss
             with mss.mss() as sct:
-                opis = ", ".join(f"{i}: {m['width']}x{m['height']}" for i, m in enumerate(sct.monitors) if i > 0)
+                opis = ", ".join(f"{i + 1}: {m['width']}x{m['height']}" + (" (główny)" if m["left"] == 0 and m["top"] == 0 else "") for i, m in enumerate(silnik.kolejnosc_monitorow(sct.monitors)))
             silnik.log(f"monitory: {opis} · wybrany w ustawieniach: {self.cfg.get('monitor', 1)}")
         except Exception:
             pass
