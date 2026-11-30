@@ -89,11 +89,35 @@ function czytajProfilGG(html, id) {
     pojedynki: { rankingowe: gry('duelsTotal'), ruch: gry('duels'), bezRuchu: gry('duelsNoMove'), nmpz: gry('duelsNmpz'), nierankingowe: gry('unrankedDuelsTotal') },
     druzynowe: { rankingowe: gry('rankedTeamDuelsTotal'), nierankingowe: gry('teamDuels') },
     medaleMap: medale, pobrano: new Date().toISOString(),
+    ...dodatkiGG(html, blok, pole, gry),
+  };
+}
+
+// dodatkowe dane z profilu: tryby drużynowe osobno, gry ze znajomymi, mapy, odznaki, ostatnie wyzwania dnia
+function dodatkiGG(html, blok, pole, gry) {
+  const party = blok('party'), ostatnia = (html.match(/latestBadge:\$R\[\d+\]=\{([\s\S]*?)\},badgeCount/) || [])[1] || '';
+  const mapyTekst = (html.match(/explorerMapStats:\$R\[\d+\]=\{([\s\S]*?)\},explorerCountries/) || [])[1] || '';
+  const krajeTekst = (html.match(/explorerCountries:\$R\[\d+\]=\[([\s\S]*?)\],peakRating/) || [])[1] || '';
+  const kraje = [...krajeTekst.matchAll(/countryCode:"(\w+)",medal:(\d)/g)].map(m => ({ kod: m[1].toLowerCase(), medal: +m[2] }));
+  const dzienneTekst = (html.match(/dailyChallengeGames:\$R\[\d+\]=\[([\s\S]*?)\],dailyChallengeAverage/) || [])[1] || '';
+  const br = [...html.matchAll(/battleRoyaleGamesPlayed:(\d+),battleRoyaleWins:(\d+)/g)].reduce((a, m) => ({ gry: a.gry + +m[1], wygrane: a.wygrane + +m[2] }), { gry: 0, wygrane: 0 });
+  const med = blok('totalMedals');
+  return {
+    druzynoweTryby: { ruch: gry('rankedTeamDuelsStandard'), bezRuchu: gry('rankedTeamDuelsNoMove'), nmpz: gry('rankedTeamDuelsNmpz') },
+    strzalyWPojedynkach: blok('duels').numGuesses ?? null,
+    zeZnajomymi: { razem: party.total || 0, pojedynki: party.duels || 0, druzynowe: party.teamDuels || 0, naZywo: party.liveChallenges || 0, battleRoyale: (party.battleRoyaleCountries || 0) + (party.battleRoyaleDistance || 0), serie: party.cityStreaks || 0, bullseye: party.bullseye || 0, quizy: party.quizzes || 0 },
+    mapy: [...mapyTekst.matchAll(/"?([\w-]+)"?:\$R\[\d+\]=\{bestScore:(\d+),medal:"(\w+)"\}/g)].map(m => ({ mapa: m[1], wynik: +m[2], medal: m[3] })),
+    krajeExplorer: { wszystkie: kraje.length, zMedalem: kraje.filter(k => k.medal > 0) },
+    odznaki: { liczba: pole(/badgeCount:(\d+)/), ostatnia: ostatnia ? { nazwa: pole(/name:"([^"]*)"/, ostatnia), opis: pole(/description:"([^"]*)"/, ostatnia), poziom: pole(/\blevel:(\d+)/, ostatnia), poziomow: pole(/totalLevels:(\d+)/, ostatnia),
+      postep: pole(/current:(\d+)/, ostatnia), cel: pole(/target:(\d+)/, ostatnia), nastepna: pole(/nextLevelDescription:"([^"]*)"/, ostatnia), data: (pole(/awarded:"([^"]*)"/, ostatnia) || '').slice(0, 10) } : null },
+    medale: { zlote: med.medalCountGold || 0, srebrne: med.medalCountSilver || 0, brazowe: med.medalCountBronze || 0 },
+    inne: { infinity: pole(/infinityGamesPlayed:(\d+)/), serie: pole(/streakGamesPlayed:(\d+)/), battleRoyale: br, ostatniaWizyta: (pole(/lastVisitDateTime:"([^"]*)"/) || '').slice(0, 10), zweryfikowany: pole(/isVerified:(![01])/, html.slice(html.indexOf('userProfile:'))) === true },
+    ostatnieWyzwania: [...dzienneTekst.matchAll(/totalScore:(\d+),date:"([^"]*)"/g)].map(m => ({ wynik: +m[1], data: m[2].slice(0, 10) })),
   };
 }
 
 async function profilGG(id, request, waitUntil) {
-  const klucz = new Request(new URL('/api/gg/' + id, request.url).toString());
+  const klucz = new Request(new URL('/api/gg/' + id + '?w=2', request.url).toString());
   const pamiec = typeof caches !== 'undefined' && caches.default ? caches.default : null;
   if (pamiec) { const trafienie = await pamiec.match(klucz); if (trafienie) return trafienie; }
   let res;

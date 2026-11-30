@@ -878,8 +878,26 @@
       if (d.error) return `<div class="card ggcard"><div class="gghead"><b>${esc(p.nick || p.id)}</b><button class="btn-x" data-ggdel="${p.id}" title="Usuń">✕</button></div><p class="muted">⚠️ ${esc(d.error)}</p></div>`;
       const post = d.xpNastepnego > d.xpPoziomu ? Math.max(0, Math.min(100, (d.xp - d.xpPoziomu) / (d.xpNastepnego - d.xpPoziomu) * 100)) : 0;
       const pj = d.pojedynki || {}, dr = d.druzynowe || {}, g = d.gry || {}, w = d.wyzwanieDnia || {};
+      const dt = d.druzynoweTryby || {}, zz = d.zeZnajomymi || {}, od = d.odznaki || {}, inne = d.inne || {}, rk = pj.rankingowe || {};
+      const ulamek = (a, b, po = 1) => (a != null && b ? (a / b).toFixed(po).replace('.', ',') : '—');
+      const MEDAL = { Bronze: '🥉', Silver: '🥈', Gold: '🥇', Platinum: '💎' }, MAPA = { world: 'Świat', 'famous-places': 'Słynne miejsca' };
+      const kafle = lista => lista.filter(x => x[0] != null && x[0] !== '—' && x[0] !== 0).map(x => `<div class="stat"><b>${typeof x[0] === 'number' ? liczba(x[0]) : x[0]}</b><small>${x[1]}</small></div>`).join('');
+      const dokladniej = kafle([[g.sredniWynik != null ? Math.round(g.sredniWynik / 5) : null, 'średnio pkt za rundę'], [g.rundy ? ulamek(g.idealneRundy * 100, g.rundy) + '%' : null, 'rund trafionych idealnie'],
+        [rk.gry ? rk.gry - rk.wygrane : null, 'przegranych pojedynków'], [rk.gry && d.strzalyWPojedynkach ? ulamek(d.strzalyWPojedynkach, rk.gry) : null, 'rund na pojedynek'],
+        [rk.bezStraty, 'wygranych bez straty życia'], [inne.infinity, 'gier Infinity'], [g.wyzwania, 'wyzwań'], [inne.serie, 'gier w serie krajów'], [(inne.battleRoyale || {}).gry, 'gier Battle Royale']]);
+      const znajomi = kafle([[zz.razem, 'gier ze znajomymi'], [zz.pojedynki, 'pojedynków'], [zz.druzynowe, 'drużynowych'], [zz.naZywo, 'wyzwań na żywo'], [zz.battleRoyale, 'Battle Royale'], [zz.serie, 'serii miast'], [zz.bullseye, 'Bullseye'], [zz.quizy, 'quizów']]);
+      const mapy = (d.mapy || []).map(m => `<span class="ggpill">${MEDAL[m.medal] || ''} ${esc(MAPA[m.mapa] || m.mapa)}: <b>${liczba(m.wynik)}</b></span>`).join('');
+      const ob = od.ostatnia, obPost = ob && ob.cel ? Math.min(100, ob.postep / ob.cel * 100) : 0;
+      const wyzw = (d.ostatnieWyzwania || []).slice(-7).map(x => `<span class="ggpill">${esc(x.data.slice(8, 10) + '.' + x.data.slice(5, 7))}: <b>${liczba(x.wynik)}</b></span>`).join('');
+      const med = d.medale || {}, medTxt = med.zlote || med.srebrne || med.brazowe ? `🥇 ${med.zlote} · 🥈 ${med.srebrne} · 🥉 ${med.brazowe}` : '';
+      const dodatki = (dokladniej ? `<h3 class="ggsub">Dokładniej</h3><div class="stats4 ggstats">${dokladniej}</div>` : '')
+        + (znajomi ? `<h3 class="ggsub">Gry ze znajomymi</h3><div class="stats4 ggstats">${znajomi}</div>` : '')
+        + (mapy ? `<h3 class="ggsub">Najlepsze wyniki na mapach</h3><div class="ggpills">${mapy}</div>` : '')
+        + (wyzw ? `<h3 class="ggsub">Ostatnie wyzwania dnia</h3><div class="ggpills">${wyzw}</div>` : '')
+        + (od.liczba != null ? `<h3 class="ggsub">Odznaki: ${liczba(od.liczba)}${medTxt ? ' · medale: ' + medTxt : ''}</h3>` + (ob ? `<p class="small" style="margin:0 0 4px">Ostatnia: <b>${esc(ob.nazwa)}</b> (poziom ${ob.poziom} z ${ob.poziomow}) · ${esc(ob.data)}</p>${ob.cel ? `<div class="progress"><div style="width:${obPost}%"></div></div><small class="muted">do następnego poziomu: ${liczba(ob.postep)} / ${liczba(ob.cel)}</small>` : ''}` : '') : '')
+        + (inne.ostatniaWizyta ? `<p class="muted small" style="margin-top:10px">Ostatnio w GeoGuessr: ${esc(inne.ostatniaWizyta)} · konto ${esc(d.konto || '')}</p>` : '');
       const wiersze = tryb('Pojedynki rankingowe', pj.rankingowe && { ...pj.rankingowe, srOdlegloscKm: null }) + tryb('· z poruszaniem', pj.ruch) + tryb('· bez ruchu', pj.bezRuchu) + tryb('· NMPZ', pj.nmpz)
-        + tryb('Pojedynki nierankingowe', pj.nierankingowe) + tryb('Drużynowe rankingowe', dr.rankingowe) + tryb('Drużynowe nierankingowe', dr.nierankingowe);
+        + tryb('Pojedynki nierankingowe', pj.nierankingowe) + tryb('Drużynowe rankingowe', dr.rankingowe) + tryb('· z poruszaniem', dt.ruch) + tryb('· bez ruchu', dt.bezRuchu) + tryb('· NMPZ', dt.nmpz) + tryb('Drużynowe nierankingowe', dr.nierankingowe);
       return `<div class="card ggcard">
         <div class="gghead">${d.kraj ? flag(d.kraj, 'sm') : ''}<b>${esc(d.nick || p.id)}</b><span class="muted">${esc(d.tytul || '')}${d.klub ? ' · klub ' + esc(d.klub) : ''}</span>
           <a class="muted small" href="https://www.geoguessr.com/user/${d.id}" target="_blank" rel="noopener">profil ↗</a><button class="btn-x" data-ggdel="${d.id}" title="Usuń">✕</button></div>
@@ -891,7 +909,8 @@
           <div class="stat"><b>${liczba(g.idealneRundy)}</b><small>rund za 5000 pkt</small></div>
         </div>
         ${wiersze ? `<div class="ggtablewrap"><table class="ggtable ggmody"><thead><tr><th>Tryb</th><th>Gry</th><th>Wygrane</th><th>% wygranych</th><th>Śr. odległość</th></tr></thead><tbody>${wiersze}</tbody></table></div>` : '<p class="muted">Brak rozegranych pojedynków.</p>'}
-        <p class="muted small">📅 Wyzwanie dnia: seria ${liczba(w.seria)} ${w.seria === 1 ? 'dzień' : 'dni'} (najlepsza ${liczba(w.najlepszaSeria)}), średnio ${liczba(w.sredniWynik)} pkt${pj.rankingowe && pj.rankingowe.bezStraty ? ` · pojedynki wygrane bez straty życia: ${liczba(pj.rankingowe.bezStraty)}` : ''}</p>
+        <p class="muted small">📅 Wyzwanie dnia: seria ${liczba(w.seria)} ${w.seria === 1 ? 'dzień' : 'dni'} (najlepsza ${liczba(w.najlepszaSeria)}), średnio ${liczba(w.sredniWynik)} pkt</p>
+        ${dodatki}
       </div>`;
     };
     const por = '';
