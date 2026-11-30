@@ -868,6 +868,42 @@
     return fetch('/api/gg/' + id).then(r => r.json().catch(() => ({ error: 'Błąd odpowiedzi serwera.' })).then(d => (r.ok ? d : { error: d.error || 'Błąd ' + r.status })))
       .catch(() => ({ error: 'Brak połączenia ze stroną.' })).then(d => (ggDane[id] = d));
   }
+  let ggKrajeBlad = '';
+  function ggKraje() {
+    const rundy = store.get('ggRundy', []), blad = ggKrajeBlad; ggKrajeBlad = '';
+    const wybor = `<label class="btn ${rundy.length ? '' : 'primary'}" style="cursor:pointer">${rundy.length ? '🔄 Wczytaj nowszy plik' : '📂 Wczytaj plik historia.json'}<input id="ggPlik" type="file" accept=".json,application/json" hidden></label>`;
+    const jak = `<p class="muted small">GeoGuessr nie pokazuje statystyk krajów na publicznym profilu, więc bierzemy je z Twoich rund zapisanych przez GeoMeta Asystenta. Plik leży na Twoim komputerze: <b>folder Asystenta → dane → historia.json</b>. Zostaje tylko w tej przeglądarce — nikt inny go nie widzi.</p>`;
+    if (!rundy.length) return `<h2 class="vtitle">🌍 Moje kraje</h2><div class="card">${jak}${wybor}${blad ? `<p class="muted">⚠️ ${esc(blad)}</p>` : ''}</div>`;
+    const med = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.floor((b.length - 1) / 2)] : null; };
+    const k = {};
+    for (const r of rundy) { const o = (k[r.c] = k[r.c] || { c: r.c, n: 0, oc: 0, ok: 0, km: [], pom: {} }); o.n++; if (r.ok != null) { o.oc++; if (r.ok) o.ok++; } if (r.km != null) o.km.push(r.km); if (r.s && r.s !== r.c) o.pom[r.s] = (o.pom[r.s] || 0) + 1; }
+    const L = Object.values(k).map(o => ({ ...o, p: o.oc ? o.ok / o.oc : null, m: med(o.km) }));
+    const nazwa = c => (byId[c] ? byId[c].name : c.toUpperCase()), kr = c => `${flag(c, 'sm')} ${byId[c] ? `<a href="#kraj/${c}">${esc(nazwa(c))}</a>` : esc(nazwa(c))}`;
+    const km = v => (v == null ? '—' : fmt(Math.round(v)) + ' km'), pr = o => (o.p == null ? '—' : Math.round(o.p * 100) + '%');
+    const oceniane = L.filter(o => o.oc >= 2);
+    const mocne = oceniane.filter(o => o.p >= 0.5).sort((a, b) => b.p - a.p || b.oc - a.oc || (a.m ?? 1e9) - (b.m ?? 1e9)).slice(0, 6);
+    const slabe = oceniane.filter(o => o.p < 0.7 && !mocne.includes(o)).sort((a, b) => a.p - b.p || b.oc - a.oc).slice(0, 6);
+    const pary = L.flatMap(o => Object.entries(o.pom).map(([s, n]) => ({ c: o.c, s, n }))).sort((a, b) => b.n - a.n).slice(0, 6);
+    const wszystkieOk = rundy.filter(r => r.ok != null), wszystkieKm = rundy.filter(r => r.km != null).map(r => r.km);
+    const pigulki = (l, klasa) => l.map(o => `<span class="ggpill">${kr(o.c)} <b class="${klasa}">${pr(o)}</b> <small class="muted">${o.ok}/${o.oc}</small></span>`).join('');
+    return `<h2 class="vtitle">🌍 Moje kraje</h2><div class="card">
+      <div class="stats4 ggstats">
+        <div class="stat"><b>${fmt(rundy.length)}</b><small>rund z Asystenta</small></div>
+        <div class="stat"><b>${L.length}</b><small>różnych krajów</small></div>
+        <div class="stat"><b>${wszystkieOk.length ? Math.round(wszystkieOk.filter(r => r.ok).length / wszystkieOk.length * 100) + '%' : '—'}</b><small>trafiony kraj</small></div>
+        <div class="stat"><b>${km(med(wszystkieKm))}</b><small>typowa odległość (mediana)</small></div>
+      </div>
+      ${mocne.length ? `<h3 class="ggsub">💪 Najmocniejsze kraje</h3><div class="ggpills">${pigulki(mocne, 'ggbest')}</div>` : ''}
+      ${slabe.length ? `<h3 class="ggsub">📚 Do poćwiczenia</h3><div class="ggpills">${pigulki(slabe, 'ggzle')}</div>` : ''}
+      ${!mocne.length && !slabe.length ? '<p class="muted small">Za mało rund, żeby wskazać mocne i słabe kraje — potrzeba co najmniej 2 rund w tym samym kraju.</p>' : ''}
+      ${pary.length ? `<h3 class="ggsub">🔀 Najczęściej mylisz</h3><div class="ggpills">${pary.map(x => `<span class="ggpill">${kr(x.c)} → strzelasz ${kr(x.s)} <b>${x.n}×</b></span>`).join('')}</div>` : ''}
+      <h3 class="ggsub">Wszystkie kraje</h3>
+      <div class="ggtablewrap"><table class="ggtable ggkraje"><thead><tr><th>Kraj</th><th>Rundy</th><th>Trafione</th><th>%</th><th>Odległość</th></tr></thead><tbody>${
+        L.sort((a, b) => b.n - a.n || (b.p ?? -1) - (a.p ?? -1)).map(o => `<tr><td>${kr(o.c)}</td><td><b>${o.n}</b></td><td>${o.oc ? o.ok + '/' + o.oc : '—'}</td><td><b>${pr(o)}</b></td><td>${km(o.m)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted small" style="margin-top:12px">Rundy od ${esc(rundy[0].d || '?')} do ${esc(rundy[rundy.length - 1].d || '?')}. „Trafione” = dobry kraj (a gdy tego nie wiadomo: strzał bliżej niż 250 km).</p>
+      <div class="ggrow" style="flex-wrap:wrap">${wybor}<button class="btn" id="ggRundyDel">🗑 Usuń te dane</button></div>${blad ? `<p class="muted">⚠️ ${esc(blad)}</p>` : ''}
+    </div>`;
+  }
   const ggDzis = () => new Date().toISOString().slice(0, 10);
   function renderProfil(komunikat = '') {
     const lista = store.get('ggProfile', []).slice(0, 1);
@@ -935,7 +971,20 @@
       </form>
       ${lista.map(karta).join('') || '<p class="muted">Nie podano jeszcze profilu.</p>'}
       ${por}
+      ${ggKraje()}
       <p class="muted small">Dane odświeżają się co ok. 30 minut. Twój profil jest zapamiętany tylko w tej przeglądarce — każdy, kto wejdzie na stronę, wkleja własny link i widzi wyłącznie swoje statystyki. Strona czyta wyłącznie to, co GeoGuessr pokazuje publicznie — bez logowania.</p>`;
+    if ($('#ggPlik')) $('#ggPlik').onchange = e => {
+      const f = e.target.files[0]; if (!f) return;
+      f.text().then(t => {
+        const h = JSON.parse(t); if (!Array.isArray(h)) throw 0;
+        const rundy = h.filter(w => w && typeof w.poprawny_kod === 'string' && w.poprawny_kod.length === 2).map(w => ({
+          c: w.poprawny_kod.toLowerCase(), ok: w.trafiony_kraj == null ? (typeof w.odleglosc_km === 'number' ? w.odleglosc_km <= 250 : null) : !!w.trafiony_kraj,
+          km: typeof w.odleglosc_km === 'number' ? Math.round(w.odleglosc_km * 10) / 10 : null, s: typeof w.strzal_kraj === 'string' && w.strzal_kraj.length === 2 ? w.strzal_kraj.toLowerCase() : '', d: String(w.czas || '').slice(0, 10) })).slice(-3000);
+        if (!rundy.length) throw 0;
+        store.set('ggRundy', rundy); renderProfil();
+      }).catch(() => { ggKrajeBlad = 'To nie wygląda na plik historia.json z GeoMeta Asystenta.'; renderProfil(); });
+    };
+    if ($('#ggRundyDel')) $('#ggRundyDel').onclick = () => { store.set('ggRundy', []); renderProfil(); };
     $('#ggForm').onsubmit = e => {
       e.preventDefault();
       const m = $('#ggLink').value.trim().toLowerCase().match(/[0-9a-f]{24}/);

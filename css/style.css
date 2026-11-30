@@ -593,3 +593,6 @@ table.rank { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .ggsub{font-size:.95rem;margin:16px 0 8px}
 .ggpills{display:flex;flex-wrap:wrap;gap:6px}
 .ggpill{padding:5px 10px;border-radius:999px;border:1px solid rgba(127,127,127,.25);background:rgba(127,127,127,.08);font-size:.88rem;white-space:nowrap}
+.ggzle{color:#e5484d}
+.ggpill .flag,.ggkraje .flag{width:20px;height:14px;vertical-align:-2px;border-radius:2px}
+@media (max-width:560px){.ggkraje th:nth-child(3),.ggkraje td:nth-child(3){display:none}}
