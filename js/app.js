@@ -188,13 +188,23 @@
     $('#countryMapWrap').classList.toggle('hidden', !isMap);
     $('#countryGrid').classList.toggle('hidden', isMap);
     if (!isMap) return;
-    const fill = code => { const c = byId[code]; if (!c) return null; return ok(c) ? `var(--m${masteryOf(c)})` : 'var(--m-off)'; };
-    if (countryMap) { countryMap.fillFn = fill; countryMap.api.redraw(); return; }
+    const moje = ggMoje(), wyniki = !!moje && store.get('mapKolor', 'wyniki') === 'wyniki';
+    let pasek = $('#mapKolor');
+    if (!pasek) { pasek = document.createElement('div'); pasek.id = 'mapKolor'; pasek.className = 'segs'; pasek.style.marginBottom = '8px'; $('#countryMapWrap').prepend(pasek); }
+    pasek.classList.toggle('hidden', !moje);
+    pasek.innerHTML = `<button class="seg ${wyniki ? 'active' : ''}" data-mk="wyniki">📊 Moje wyniki z GeoGuessr</button><button class="seg ${wyniki ? '' : 'active'}" data-mk="nauka">🎓 Postęp nauki</button>`;
+    pasek.querySelectorAll('[data-mk]').forEach(b => b.onclick = () => { store.set('mapKolor', b.dataset.mk); countryMap = null; renderGrid(); });
+    const leg = $('#countryMapWrap .map-legend');
+    if (leg) { if (!leg.dataset.org) leg.dataset.org = leg.innerHTML; leg.innerHTML = wyniki ? '<span><i style="background:var(--w-zle)"></i>słaby kraj</span><span><i style="background:var(--w-sr)"></i>średnio</span><span><i style="background:var(--w-ok)"></i>mocny kraj</span><span><i class="lg0"></i>za mało rund</span><span class="muted">kliknij kraj — na jego karcie jest Twoja średnia</span>' : leg.dataset.org; }
+    const wynik = c => { const o = moje.k[c.id]; return !o || o.p == null || o.il < 2 ? 'var(--m0)' : o.ocena === 'd3' ? 'var(--w-zle)' : o.ocena === 'd1' ? 'var(--w-ok)' : 'var(--w-sr)'; };
+    const fill = code => { const c = byId[code]; if (!c) return null; return !ok(c) ? 'var(--m-off)' : wyniki ? wynik(c) : `var(--m${masteryOf(c)})`; };
+    const tytul = code => { const c = byId[code]; if (!c) return code; const o = wyniki ? moje.k[code] : null; return c.name + (o && o.p != null ? ` — Ty: ${o.txt} (${o.n} ${o.n === 1 ? 'runda' : 'rund'})` : wyniki ? ' — brak Twoich rund' : ''); };
+    if (countryMap) { countryMap.fillFn = fill; countryMap.titleFn = tytul; countryMap.api.redraw(); return; }
     const el = $('#countryMap');
     el.innerHTML = '<div class="loading">Ładowanie mapy…</div>';
     GMMap.load().then(world => {
-      const holder = { fillFn: fill };
-      holder.api = GMMap.render(el, world, { fill: c => holder.fillFn(c), title: c => byId[c] ? byId[c].name : c, onCountry: c => { if (byId[c]) location.hash = 'kraj/' + c; } });
+      const holder = { fillFn: fill, titleFn: tytul };
+      holder.api = GMMap.render(el, world, { fill: c => holder.fillFn(c), title: c => holder.titleFn(c), onCountry: c => { if (byId[c]) location.hash = 'kraj/' + c; } });
       countryMap = holder;
     }).catch(() => { el.innerHTML = '<div class="empty">Nie udało się wczytać mapy.</div>'; });
   }
@@ -841,6 +851,7 @@
         <div class="ggrow" style="flex-wrap:wrap;margin-top:12px"><button class="btn primary" id="mojePhoto">📸 Ćwicz zdjęcia z tych krajów</button><button class="btn" id="mojeFc">🃏 Fiszki z tych krajów</button>
           ${lekcje.map(x => `<a class="btn" href="#lekcja/${x.l.id}">📘 Lekcja: ${esc(x.l.title)}</a>`).join('')}</div>
         ${moje.mocne.length ? `<p class="muted small" style="margin:12px 0 0">💪 Najlepiej Ci idzie: ${moje.mocne.map(o => `${esc(byId[o.c].name)} (${o.txt})`).join(', ')}. <a href="#profil">Wszystkie statystyki →</a></p>` : ''}</div>`;
+      dlaCiebie = dlaCiebie.replace('</button>\n          ${', '</button>${').replace('<button class="btn" id="mojeFc">', '<button class="btn" id="mojeMapa">🗺️ Pokaż na mapie</button><button class="btn" id="mojeFc">');
     } else if (moje) dlaCiebie = `<div class="card dlaciebie"><h2>🎯 Dla Ciebie${nick ? ', ' + esc(nick) : ''}</h2><p class="muted small">Mam ${fmt(moje.rund)} Twoich rund, ale na razie żaden kraj nie wypada słabo (potrzeba min. 2 rund w kraju). <a href="#profil">Zobacz statystyki →</a></p></div>`;
     $('#v-nauka').innerHTML = `
       <div class="hero hero-sm">
@@ -877,6 +888,7 @@
     $('#goMix').onclick = () => { location.hash = 'quiz'; startQuiz({ pool: C.filter(c => !c.minor), n: 10, types: ['clue', 'clue', 'photo', 'flag', 'drive'], title: 'Szybki quiz' }); };
     $('#goMistakes').onclick = () => { location.hash = 'quiz'; $('#qMistakes').click(); };
     if ($('#mojePhoto')) $('#mojePhoto').onclick = () => { location.hash = 'quiz'; startQuiz({ pool: slabeKraje, n: 10, types: ['photo'], title: 'Moje słabe kraje' }); };
+    if ($('#mojeMapa')) $('#mojeMapa').onclick = () => { countryMap = null; viewMode = 'map'; store.set('vm', 'map'); store.set('mapKolor', 'wyniki'); location.hash = 'kraje'; renderGrid(); };
     if ($('#mojeFc')) $('#mojeFc').onclick = () => { fc.only = slabeKraje.map(c => c.id); fc.extra = true; fcSet.mode = 'clue'; $('#fcMode').value = 'clue'; location.hash = 'fiszki'; fcNext(); };
   }
 
