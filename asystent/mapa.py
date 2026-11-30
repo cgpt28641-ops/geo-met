@@ -27,7 +27,7 @@ def _wczytaj() -> dict:
     return _dane
 
 
-def plan(kody: list[str], punkty: list[dict], szer: int, wys: int, kolory: list[str] | None = None, szeroko: bool = False) -> dict:
+def plan(kody: list[str], punkty: list[dict], szer: int, wys: int, kolory: list[str] | None = None, szeroko: bool = False, blisko: bool = False) -> dict:
     """kody: typowane kraje (od najlepszego). punkty: [{lat, lon, napis, kolor}]. Zwraca wielokąty i znaczniki w pikselach."""
     d = _wczytaj()
     kolory = kolory or KOLORY          # kolory kolejnych krajów z listy (mała mapa 2. typu dostaje kolor 2. typu)
@@ -48,7 +48,13 @@ def plan(kody: list[str], punkty: list[dict], szer: int, wys: int, kolory: list[
     dokladne = [p for p in punkty if p.get("dokladny")]
     if dokladne:  # znamy konkretne miejsce (pinezka z mapy wyniku albo miasto z napisu) — przybliżamy mapę na okolicę (ok. 700 km wszerz),
         # tak żeby było jeszcze widać granice lub wybrzeże, a nie samą jednolitą plamę kraju
-        ramki = [(p["lon"] - 4.5, p["lat"] - 3.0, p["lon"] + 4.5, p["lat"] + 3.0) for p in dokladne]
+        # Im większy kraj, tym szerszy kadr (ok. 1/3 kraju w każdą stronę), żeby było widać, GDZIE w kraju to jest, a nie sam wycinek.
+        szer_kraju = ramki[0][2] - ramki[0][0] if ramki else 0
+        wys_kraju = ramki[0][3] - ramki[0][1] if ramki else 0
+        pol_x, pol_y = min(max(4.5, 0.35 * szer_kraju), 25), min(max(3.0, 0.35 * wys_kraju), 17)
+        if blisko:       # mała mapka „z bliska”
+            pol_x, pol_y = 2.2, 1.5
+        ramki = [(p["lon"] - pol_x, p["lat"] - pol_y, p["lon"] + pol_x, p["lat"] + pol_y) for p in dokladne]
     else:
         ramki += [(p["lon"] - 1, p["lat"] - 1, p["lon"] + 1, p["lat"] + 1) for p in punkty if not p.get("tlo") and not p.get("bez_ramki")]
     if ramki:
@@ -93,4 +99,4 @@ def plan(kody: list[str], punkty: list[dict], szer: int, wys: int, kolory: list[
         if kod in d.get("punkty", {}) and not any(k == kod for k, _ in d["kraje"]):
             x, y = d["punkty"][kod]
             znaczniki.append((*na_ekran(x, y), "", kolory[min(kody.index(kod), len(kolory) - 1)], 0, False))
-    return {"wielokaty": wielokaty, "znaczniki": znaczniki, "xy": na_ekran}
+    return {"wielokaty": wielokaty, "znaczniki": znaczniki, "xy": na_ekran, "kadr": (x0, y0, x1, y1)}

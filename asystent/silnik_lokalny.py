@@ -279,6 +279,7 @@ def czytaj_napisy(obrazy: list, kandydaci: list | None = None) -> list[dict]:
         zapamietane = _pamiec_ocr.get(id(img0))
         if zapamietane is not None and zapamietane[0] is img0:
             odczyty = zapamietane[1]
+            ramki = zapamietane[2] if len(zapamietane) > 2 else []
         else:
           with _gpu:
             # Pierwsze czytanie w pełnej rozdzielczości: w teście pomniejszanie (nawet do 1600 px) gubiło małe tablice z nazwami miast.
@@ -286,6 +287,8 @@ def czytaj_napisy(obrazy: list, kandydaci: list | None = None) -> list[dict]:
             maly = np.asarray(Image.fromarray(px).resize((int(w * sk), int(h * sk)), Image.BILINEAR)) if sk < 1 else px
             pierwsze = [([[q[0] / sk, q[1] / sk] for q in ramka], t, pw) for ramka, t, pw in ocr.readtext(maly, text_threshold=0.5, low_text=0.3)]
             odczyty = [(t, float(pw)) for _, t, pw in pierwsze]
+            # gdzie na zrzucie leży każdy napis (do podświetlania na podglądzie)
+            ramki = [(int(min(q[0] for q in ra)), int(min(q[1] for q in ra)), int(max(q[0] for q in ra)), int(max(q[1] for q in ra)), t, float(pw)) for ra, t, pw in pierwsze]
             try:  # drugi etap: małe napisy powiększone 4x i sklejone w jeden obraz, czytane za jednym razem (szybciej niż każdy osobno)
                 czyste = Image.fromarray(px)
                 wycinki = []
@@ -308,9 +311,11 @@ def czytaj_napisy(obrazy: list, kandydaci: list | None = None) -> list[dict]:
                 silnik.log("BŁĄD przy powiększaniu napisów", blad=True)
             if len(_pamiec_ocr) > 60:
                 _pamiec_ocr.clear()
-            _pamiec_ocr[id(img0)] = (img0, odczyty)
+            _pamiec_ocr[id(img0)] = (img0, odczyty, ramki)
         # Zrzut, na którym jest dużo nazw miejscowości, to mapa (otwarta do strzału albo ekran wyniku), a nie widok z ulicy:
         # jego napisów nie bierzemy i cały zrzut pomijamy przy typowaniu kraju.
+        gdzie = {t.strip(): (x0, y0, x1, y1) for x0, y0, x1, y1, t, _ in ramki}
+        nr_obrazu = next((i for i, o in enumerate(obrazy) if o is img0), 0)
         ile_miast = len({_uprosc(t.strip().lower()).strip(" .,-") for t, pw in odczyty if pw >= 0.6} & _stan["miasta"].keys() - NIE_MIASTA)
         if ile_miast >= 5:
             _stan.setdefault("ramki_map", {})[id(img0)] = img0
@@ -335,7 +340,8 @@ def czytaj_napisy(obrazy: list, kandydaci: list | None = None) -> list[dict]:
             if miasto:
                 widziane.add(t)
                 wynik.append({"napis": tekst.strip(), "powod": powod, "kody": [miasto[1]], "kraje": kraj(miasto[1])["pl"] if kraj(miasto[1]) else miasto[1],
-                              "miasto": {"nazwa": miasto[0], "kod": miasto[1], "lat": miasto[2], "lon": miasto[3]}})
+                              "miasto": {"nazwa": miasto[0], "kod": miasto[1], "lat": miasto[2], "lon": miasto[3]},
+                              "obraz": nr_obrazu, "ramka": gdzie.get(tekst.strip())})
                 continue
             if pewnosc < 0.55:
                 continue
@@ -361,9 +367,23 @@ def czytaj_napisy(obrazy: list, kandydaci: list | None = None) -> list[dict]:
             if kody:
                 widziane.add(t)
                 nazwy = ", ".join(kraj(k)["pl"] for k in kody[:6] if kraj(k)) + ("…" if len(kody) > 6 else "")
-                wynik.append({"napis": tekst.strip(), "powod": powod, "kody": kody, "kraje": nazwy})
+                wynik.append({"napis": tekst.strip(), "powod": powod, "kody": kody, "kraje": nazwy, "obraz": nr_obrazu, "ramka": gdzie.get(tekst.strip())})
     wynik.sort(key=lambda n: "miasto" not in n)
     return wynik[:5]
+
+
+def surowe_napisy(obrazy: list) -> list[dict]:
+    """Wszystkie napisy odczytane z podanych zrzutów (z pamięci czytnika — nic nie czyta od nowa): tekst, numer zrzutu, ramka."""
+    wynik = []
+    for i, img in enumerate(obrazy):
+        z = _pamiec_ocr.get(id(img))
+        if z is None or z[0] is not img or id(img) in _stan.get("ramki_map", {}):
+            continue
+        ramki = z[2] if len(z) > 2 else []
+        znane = {t for *_, t, _ in ramki}
+        wynik += [{"napis": t, "obraz": i, "ramka": (x0, y0, x1, y1)} for x0, y0, x1, y1, t, pw in ramki if pw >= 0.3]
+        wynik += [{"napis": t, "obraz": i, "ramka": None} for t, pw in z[1] if t not in znane and pw >= 0.3]      # z powiększonych wycinków
+    return wynik
 
 
 def ostatnie_napisy() -> list[dict]:

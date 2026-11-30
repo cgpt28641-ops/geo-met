@@ -17,6 +17,7 @@ import webbrowser
 from collections import deque
 from tkinter import messagebox, ttk
 
+import drogi
 import mapa
 import silnik
 import silnik_lokalny
@@ -32,7 +33,7 @@ SKROTY = {**{f"F{i}": f"f{i}" for i in range(1, 13)},
           "Insert": "insert", "Home": "home", "End": "end", "Page Up": "page up", "Page Down": "page down", "Pause": "pause", "Brak": ""}
 KOLOR_SZARY = "#95a0b8"
 KOLOR_KARTY = "#16203a"
-WERSJA = "30.11"
+WERSJA = "31.0"
 
 
 class Asystent:
@@ -56,6 +57,10 @@ class Asystent:
         self.zrzuty_wyniku: list = []  # zrzuty ekranu wyniku złapane przez pętlę (ostatni element None = komplet)
         self.lekcja_ruszyla = False    # czy dla zebranych właśnie widoków lekcja już wystartowała
         self.ostatnia_lekcja = None    # (czas, kraj, odległość, punkt) — żeby ta sama runda nie zapisała się dwa razy
+        self.drogi, self.skrzyzowania = [], []     # drogi z numerów widzianych na zrzutach (rysowane na mapach) i ich skrzyżowania
+        self.nr_analizy = 0            # numer bieżącej analizy/lekcji — spóźnione wyniki z poprzedniej są pomijane
+        self.pojedynek_czas = 0.0      # kiedy ostatnio pętla widziała ekran pojedynku
+        self.podglad_dane = None       # (zrzut z zaznaczeniami w pełnym rozmiarze, miniatura dla okna)
         self.niepewny = None           # (czas, widoki, zrzut wyniku, odczyt, typy) z rundy, w której mapy nie udało się pewnie odczytać
         self.runda_zamknieta = False   # po wyniku/lekcji: kolejny widok z ulicy zaczyna nową rundę
         self.okno_rundy = None
@@ -132,6 +137,14 @@ class Asystent:
         self.paski.pack(fill="x", padx=10, pady=(2, 0))
         self.ostatnie_typy = None
         self.paski.bind("<Configure>", lambda e: self.pokaz_typy(*self.ostatnie_typy) if self.ostatnie_typy else None)
+
+        # podgląd analizowanego zrzutu z zaznaczonymi napisami (klik = duży podgląd)
+        self.ramka_podgladu = tk.Frame(self.root, bg=KOLOR_TLA)
+        self.podglad = tk.Label(self.ramka_podgladu, bg=KOLOR_TLA, cursor="hand2", bd=0)
+        self.podglad.pack(side="left")
+        self.podglad.bind("<Button-1>", lambda _: self._duzy_podglad())
+        self.podglad_opis = tk.Label(self.ramka_podgladu, bg=KOLOR_TLA, fg=KOLOR_TEKSTU, justify="left", anchor="nw", font=("Segoe UI", 9), wraplength=170)
+        self.podglad_opis.pack(side="left", fill="both", expand=True, padx=(8, 0))
 
         # mapy: duża dla pierwszego typu (albo poprawnego miejsca) i dwie małe po prawej dla drugiego i trzeciego typu
         self.ramka_map = tk.Frame(self.root, bg=KOLOR_TLA)
@@ -216,16 +229,36 @@ class Asystent:
         except Exception:
             silnik.log("BŁĄD rysowania pasków typów", blad=True)
 
-    def _rysuj_na(self, plotno, kody: list, punkty: list, kolory: list | None, podpis: str, maly: bool = False, szeroko: bool = False) -> None:
+    def _rysuj_na(self, plotno, kody: list, punkty: list, kolory: list | None, podpis: str, maly: bool = False, szeroko: bool = False, blisko: bool = False) -> None:
         """Rysuje jedną mapę na wskazanym płótnie."""
         try:
             plotno.update_idletasks()
             szer, wys = max(120, plotno.winfo_width()), max(80, plotno.winfo_height())
-            p = mapa.plan(kody, punkty, szer, wys, kolory, szeroko)
+            p = mapa.plan(kody, punkty, szer, wys, kolory, szeroko, blisko)
             plotno.delete("all")
             for wsp, kolor in p["wielokaty"]:
                 if len(wsp) >= 6:
                     plotno.create_polygon(wsp, fill=kolor, outline=mapa.KRAWEDZ, width=1)
+            x0k, y0k, x1k, y1k = p["kadr"]
+            for d in ([] if szeroko else [d for d in self.drogi if d.get("kod") in kody[:1]]):      # drogi, których numery widać na zrzutach
+                opisana = False
+                for linia in d["linie"]:
+                    if not any(x0k <= lo <= x1k and y0k <= la <= y1k for la, lo in linia):
+                        continue
+                    wsp = [v for la, lo in linia for v in p["xy"](lo, la)]
+                    if len(wsp) >= 4:
+                        plotno.create_line(wsp, fill=d["kolor"], width=2 if maly else 3, capstyle="round", joinstyle="round")
+                    if not opisana and not maly:
+                        w_kadrze = [(la, lo) for la, lo in linia if x0k <= lo <= x1k and y0k <= la <= y1k]
+                        la, lo = w_kadrze[len(w_kadrze) // 2]
+                        x, y = p["xy"](lo, la)
+                        t = plotno.create_text(x, y - 9, text=d["napis"], fill="#10192e", font=("Segoe UI", 8, "bold"))
+                        tlo = plotno.create_rectangle(*[v + dv for v, dv in zip(plotno.bbox(t), (-3, -1, 3, 1))], fill=d["kolor"], outline="")
+                        plotno.tag_raise(t, tlo)
+                        opisana = True
+            for la, lo in ([] if szeroko or not any(d.get("kod") in kody[:1] for d in self.drogi) else self.skrzyzowania):      # dwie widziane drogi spotykają się tutaj
+                x, y = p["xy"](lo, la)
+                plotno.create_text(x, y, text="★", fill="#ffffff", font=("Segoe UI", 12 if maly else 16, "bold"))
             cel = next((q for q in punkty if q.get("cel")), None)
             strzal = next((q for q in punkty if q.get("strzal")), None)
             if cel and strzal:      # przerywana linia od Twojego strzału do poprawnego miejsca
@@ -336,6 +369,128 @@ class Asystent:
             except Exception:
                 pass
         return pkt
+
+    def _zaznaczenia(self, widoki: list, napisy: list) -> tuple[list, list]:
+        """Co podświetlić na zrzutach: numery dróg (żółte) i napisy, które coś mówią o kraju (czerwone).
+        Zwraca (zaznaczenia [{obraz, ramka, napis, kolor}], numery dróg)."""
+        zazn, numery = [], []
+        try:
+            for sn in silnik_lokalny.surowe_napisy(widoki):
+                for n in drogi.numery([sn["napis"]]):
+                    if n not in numery:
+                        numery.append(n)
+                    if sn.get("ramka"):
+                        zazn.append({"obraz": sn["obraz"], "ramka": sn["ramka"], "napis": "droga " + drogi.ladnie(n), "kolor": "#ffd23f"})
+        except Exception:
+            silnik.log("BŁĄD przy szukaniu numerów dróg", blad=True)
+        for n in napisy or []:
+            if n.get("ramka") is not None:
+                zazn.append({"obraz": n.get("obraz", 0), "ramka": n["ramka"], "napis": n["napis"], "kolor": "#ff5a5f"})
+        return zazn, numery[:3]
+
+    def pokaz_podglad(self, widoki: list, zazn: list) -> None:
+        """Miniatura zrzutu, na którym program coś odczytał, z ramkami wokół tych napisów. Bez zaznaczeń podgląd znika."""
+        try:
+            from PIL import ImageDraw, ImageTk
+            if not zazn or not widoki:
+                self.podglad_dane = None
+                if self.ramka_podgladu.winfo_ismapped():
+                    self.ramka_podgladu.pack_forget()
+                return
+            ile = {}
+            for z in zazn:
+                ile[z["obraz"]] = ile.get(z["obraz"], 0) + 1
+            nr = max(ile, key=lambda i: (ile[i], i))             # zrzut z największą liczbą zaznaczeń (przy remisie — najnowszy)
+            img = widoki[min(nr, len(widoki) - 1)].convert("RGB").copy()
+            rys = ImageDraw.Draw(img)
+            gr = max(4, img.width // 300)
+            for z in [z for z in zazn if z["obraz"] == nr]:
+                x0, y0, x1, y1 = z["ramka"]
+                m = max(10, img.width // 120)
+                for g in range(gr):
+                    rys.rectangle((x0 - m - g, y0 - m - g, x1 + m + g, y1 + m + g), outline=z["kolor"])
+            mini = img.copy()
+            mini.thumbnail((250, 141))
+            self.podglad_dane = (img, ImageTk.PhotoImage(mini), [z for z in zazn if z["obraz"] == nr])
+            self.podglad.config(image=self.podglad_dane[1])
+            opis = "Na zrzucie zaznaczyłem:\n" + "\n".join(dict.fromkeys(("🟨 " if z["kolor"] == "#ffd23f" else "🟥 ") + z["napis"][:26] for z in zazn if z["obraz"] == nr))
+            self.podglad_opis.config(text=opis + "\n(kliknij obrazek, by powiększyć)")
+            if not self.ramka_podgladu.winfo_ismapped():
+                self.ramka_podgladu.pack(fill="x", padx=10, pady=(6, 0), before=self.ramka_map)
+                if not self.pelny_widok and self.root.winfo_height() < 590:      # w widoku kompaktowym robimy miejsce na miniaturę
+                    self.root.geometry(f"{self.root.winfo_width()}x590")
+        except Exception:
+            silnik.log("BŁĄD podglądu zrzutu", blad=True)
+
+    def _duzy_podglad(self) -> None:
+        if not self.podglad_dane:
+            return
+        try:
+            from PIL import ImageDraw, ImageTk
+            img = self.podglad_dane[0].copy()
+            szer = min(1280, int(self.root.winfo_screenwidth() * 0.62))
+            sk = szer / img.width
+            img = img.resize((szer, int(img.height * sk)))
+            rys = ImageDraw.Draw(img)
+            try:
+                from PIL import ImageFont
+                czc = ImageFont.truetype("segoeuib.ttf", 15)
+            except Exception:
+                czc = None
+            for z in self.podglad_dane[2]:           # podpisy przy ramkach
+                x0, y0 = z["ramka"][0] * sk, z["ramka"][1] * sk
+                t = z["napis"][:30]
+                x, y = max(2, x0 - 8), max(2, y0 - 34)
+                rys.rectangle((x, y, x + (9 if czc else 7) * len(t) + 12, y + 22), fill=z["kolor"])
+                rys.text((x + 6, y + (2 if czc else 5)), t, fill="#10192e", font=czc)
+            okno = tk.Toplevel(self.root)
+            okno.title("Zrzut z zaznaczeniami — kliknij, żeby zamknąć")
+            okno.attributes("-topmost", True)
+            okno.configure(bg=KOLOR_TLA)
+            foto = ImageTk.PhotoImage(img)
+            et = tk.Label(okno, image=foto, bd=0, cursor="hand2")
+            et.image = foto
+            et.pack()
+            et.bind("<Button-1>", lambda _: okno.destroy())
+            okno.bind("<Escape>", lambda _: okno.destroy())
+            self._ukryj_przed_zrzutem(okno)
+        except Exception:
+            silnik.log("BŁĄD dużego podglądu", blad=True)
+
+    def _szukaj_drog(self, nr: int, kod: str, numery: list, okolica: tuple | None = None) -> None:
+        """W tle pobiera przebieg dróg o widzianych numerach i dorysowuje je na mapach (jeśli to wciąż ta sama analiza)."""
+        if not numery or not kod:
+            return
+
+        def praca():
+            kolory = ["#ffd23f", "#ff8fd0", "#7fe0ff"]
+            znalezione = []
+            for i, n in enumerate(numery):
+                linie = drogi.pobierz(kod, n, okolica)
+                if linie:
+                    znalezione.append({"numer": n, "napis": drogi.ladnie(n), "linie": linie, "kolor": kolory[i % 3], "kod": kod})
+            if nr != self.nr_analizy:
+                return
+            krz = drogi.skrzyzowania(znalezione[0]["linie"], znalezione[1]["linie"]) if len(znalezione) >= 2 else []
+            brak = [drogi.ladnie(n) for n in numery if n not in [z["numer"] for z in znalezione]]
+
+            def pokaz():
+                if nr != self.nr_analizy:
+                    return
+                self.drogi, self.skrzyzowania = znalezione, krz
+                if self.ostatnia_mapa:
+                    self.rysuj_mape(*self.ostatnia_mapa)
+                try:
+                    self.txt.config(state="normal")
+                    if znalezione:
+                        self.txt.insert("end", "\n🛣 Na mapie zaznaczyłem: " + ", ".join(z["napis"] for z in znalezione) + (" · ★ = miejsce, gdzie te drogi się spotykają" if krz else ""), "akc")
+                    if brak:
+                        self.txt.insert("end", "\nNie znalazłem w tym kraju drogi: " + ", ".join(brak) + " (zły odczyt, inny kraj albo brak internetu).", "szary")
+                    self.txt.config(state="disabled")
+                except Exception:
+                    pass
+            self.kolejka.put(("akcja", pokaz))
+        threading.Thread(target=praca, daemon=True).start()
 
     def _odswiez_status(self) -> None:
         on = self.cfg.get("podpowiedzi")
@@ -568,6 +723,8 @@ class Asystent:
                 if not self.zajety:
                     zrzut = self._zrzut()
                     ekran = self._rozpoznaj_ekran(zrzut)
+                    if self._pojedynek(zrzut):
+                        self.pojedynek_czas = time.time()
                     if ekran != zalogowany:      # każdą zmianę ekranu zapisujemy raz (także otwarcie mapy w rundzie)
                         silnik.log(f"ekran: {zalogowany} → {ekran} · zrzut {zrzut.size[0]}x{zrzut.size[1]} · widoków {len(self.widoki)} · pojedynek {self._pojedynek(zrzut)}")
                         zalogowany = ekran
@@ -698,7 +855,7 @@ class Asystent:
         except Exception as e:
             self.pisz([("Błąd zrzutu ekranu: ", "b"), (str(e), "")])
             return
-        if self._pojedynek(zrzut) or any(self._pojedynek(w[0]) for w in list(self.widoki)[-2:]):
+        if self._pojedynek(zrzut) or any(self._pojedynek(w[0]) for w in list(self.widoki)[-2:]) or time.time() - self.pojedynek_czas < 30:
             silnik.log("analiza: wykryto pojedynek — podpowiedź zablokowana")
             self.pisz([("Pojedynek wykryty 🔒", "akc"), ("\nPodpowiedzi są tu zablokowane. Po rundzie dostaniesz lekcję.", "")])
             return
@@ -730,6 +887,13 @@ class Asystent:
                 czesci += [(f"   • {r if len(r) <= 230 else r[:227].rsplit(' ', 1)[0] + '…'}\n", "") for r in reguly]
             regiony = silnik_lokalny.typuj_region(widoki, typy[0]["kod"], 2) if typy else []
             podpisy = [f"{i + 1}. {t['kraj']} {t['pewnosc']}%" for i, t in enumerate(typy)]
+            self.nr_analizy += 1
+            nr = self.nr_analizy
+            self.drogi, self.skrzyzowania = [], []
+            zazn, numery_drog = self._zaznaczenia(widoki, napisy)
+            self.kolejka.put(("akcja", lambda: self.pokaz_podglad(widoki, zazn)))
+            if numery_drog and typy:
+                czesci.insert(0, ("Numery dróg na zrzutach: " + ", ".join(drogi.ladnie(n) for n in numery_drog) + " — szukam ich na mapie…\n", "b"))
             self.kolejka.put(("akcja", lambda: self.rysuj_mape([t["kod"] for t in typy], self._punkty_mapy(regiony, napisy), podpisy)))
             belka = "   ".join(f"{i + 1}. {t['kraj']} {t['pewnosc']}%" for i, t in enumerate(typy))
             self.kolejka.put(("akcja", lambda: (self.belka.config(text=""), self.pokaz_typy(typy))))     # okno nie zmienia już samo rozmiaru; ↕ przełącza ręcznie
@@ -739,6 +903,8 @@ class Asystent:
             if regiony:
                 czesci.append(("\nRegion (orientacyjnie): " + ", ".join(f"{r['region']} {r['pewnosc']}%" for r in regiony), "szary"))
             self.kolejka.put(("pisz", czesci))
+            if numery_drog and typy:      # po wypisaniu tekstu, żeby dopisek o drogach nie został skasowany
+                self._szukaj_drog(nr, typy[0]["kod"], numery_drog)
         self._w_tle(praca)
 
     def _pokaz_analize(self, w: dict) -> None:
@@ -943,6 +1109,12 @@ class Asystent:
                 punkty += self._regiony_w_okolicy(kod, la, lo)
             except Exception:
                 silnik.log("BŁĄD przy szukaniu miast w okolicy", blad=True)
+        self.nr_analizy += 1
+        self.drogi, self.skrzyzowania = [], []
+        zazn, numery_drog = self._zaznaczenia(widoki, lekcja["napisy"])
+        self.kolejka.put(("akcja", lambda: self.pokaz_podglad(widoki, zazn)))
+        if numery_drog:
+            czesci.append(("Numery dróg widoczne na zrzutach: " + ", ".join(drogi.ladnie(n) for n in numery_drog) + "\n", "b"))
         naglowek = znak + lekcja["poprawny_kraj"] + (f"  ·  {lekcja['odleglosc_km']} km" if lekcja.get("odleglosc_km") is not None else "")
         self.kolejka.put(("akcja", lambda: (self.rysuj_mape([kod], punkty, [lekcja.get("miejsce") or lekcja["poprawny_kraj"]]), self.belka.config(text=naglowek),
                                              self.pokaz_typy(lekcja.get("model") or [], kod))))
@@ -970,6 +1142,8 @@ class Asystent:
             info += " · " + lekcja["uczenie"]
         czesci.append(("\n" + info, "szary"))
         self.kolejka.put(("pisz", czesci))
+        if numery_drog:
+            self._szukaj_drog(self.nr_analizy, kod, numery_drog, tuple(lekcja["punkt"]) if lekcja.get("punkt") else None)
 
     def raport(self) -> None:
         p = silnik.raport_html()
