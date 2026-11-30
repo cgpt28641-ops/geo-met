@@ -606,3 +606,5 @@ a.ggpill{text-decoration:none;color:inherit}a.ggpill:hover{border-color:rgba(127
 .mojewyniki{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:rgba(127,127,127,.1);font-size:.95rem;display:inline-block}
 .mojewyniki.d3{background:rgba(229,72,77,.12)}.mojewyniki.d1{background:rgba(15,169,104,.12)}
 .qphoto img[src$=".svg"],img.fc-photo[src$=".svg"]{width:min(300px,70vw);height:auto;min-height:120px;background:#fff;padding:12px;box-sizing:border-box}
+.qex-img.wide{grid-column:1/-1;width:min(100%,620px);justify-self:center}
+.qex-img.wide img{aspect-ratio:auto;object-fit:contain}

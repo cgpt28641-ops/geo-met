@@ -622,7 +622,7 @@
   }
   function renderExamples(el, list, withCaption = true) {
     if (!list.length) { el.innerHTML = ''; return; }
-    el.innerHTML = `<div class="qex-title">Przykład</div><div class="qex-grid">${list.map((x, i) => `<button class="qex-img" data-lb="${i}"><img src="${esc(x.thumb)}" alt="" loading="lazy" onerror="this.closest('button')?.remove()"></button>`).join('')}</div>` +
+    el.innerHTML = `<div class="qex-title">Przykład</div><div class="qex-grid">${list.map((x, i) => `<button class="qex-img" data-lb="${i}"><img src="${esc(x.thumb)}" alt="" loading="lazy" onload="if(this.naturalWidth>this.naturalHeight*1.9)this.closest('button').classList.add('wide')" onerror="this.closest('button')?.remove()"></button>`).join('')}</div>` +
       (withCaption && list[0].cap && list[0].thumb.includes('plonkit') ? `<div class="qex-cap">${txt(list[0].cap)}</div>` : '');
     bindLightbox(el, list);
   }
