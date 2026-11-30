@@ -57,6 +57,11 @@ def _zaladuj_naprawde():
     from transformers import CLIPModel, CLIPProcessor
 
     urz = "cuda" if torch.cuda.is_available() else "cpu"
+    try:      # asystent nie zajmuje wszystkich rdzeni procesora — reszta zostaje dla gry
+        import os
+        torch.set_num_threads(max(1, min(4, (os.cpu_count() or 4) // 2)))
+    except Exception:
+        pass
     model = CLIPModel.from_pretrained(MODEL).to(urz).eval()
     proc = CLIPProcessor.from_pretrained(MODEL)
     with torch.no_grad():
@@ -283,7 +288,9 @@ def czytaj_napisy(obrazy: list, kandydaci: list | None = None) -> list[dict]:
         else:
           with _gpu:
             # Pierwsze czytanie w pełnej rozdzielczości: w teście pomniejszanie (nawet do 1600 px) gubiło małe tablice z nazwami miast.
-            sk = 1.0
+            # Na monitorach większych niż Full HD zrzut jest zmniejszany do 1920 px szerokości: napisy są wtedy tej samej wielkości
+            # co na Full HD, a karta graficzna nie dostaje 2–4 razy więcej pracy (to zacinało grę na dużych monitorach).
+            sk = min(1.0, 1920 / w)
             maly = np.asarray(Image.fromarray(px).resize((int(w * sk), int(h * sk)), Image.BILINEAR)) if sk < 1 else px
             pierwsze = [([[q[0] / sk, q[1] / sk] for q in ramka], t, pw) for ramka, t, pw in ocr.readtext(maly, text_threshold=0.5, low_text=0.3)]
             odczyty = [(t, float(pw)) for _, t, pw in pierwsze]
@@ -295,9 +302,10 @@ def czytaj_napisy(obrazy: list, kandydaci: list | None = None) -> list[dict]:
                 for ramka, _, _ in pierwsze:
                     x0, x1 = min(q[0] for q in ramka), max(q[0] for q in ramka)
                     y0, y1 = min(q[1] for q in ramka), max(q[1] for q in ramka)
-                    if y1 - y0 <= 34 and x1 - x0 >= 14:
+                    if y1 - y0 <= 34 / sk and x1 - x0 >= 14:
                         c = czyste.crop((max(0, int(x0) - 8), max(0, int(y0) - 8), int(x1) + 8, int(y1) + 8))
-                        wycinki.append(c.resize((c.width * 4, c.height * 4), Image.LANCZOS))
+                        razy = max(2.0, 4 * sk)
+                        wycinki.append(c.resize((int(c.width * razy), int(c.height * razy)), Image.LANCZOS))
                 wycinki = wycinki[:24]
                 if wycinki:
                     szer = max(c.width for c in wycinki) + 40

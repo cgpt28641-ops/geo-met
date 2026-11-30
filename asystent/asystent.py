@@ -33,7 +33,7 @@ SKROTY = {**{f"F{i}": f"f{i}" for i in range(1, 13)},
           "Insert": "insert", "Home": "home", "End": "end", "Page Up": "page up", "Page Down": "page down", "Pause": "pause", "Brak": ""}
 KOLOR_SZARY = "#95a0b8"
 KOLOR_KARTY = "#16203a"
-WERSJA = "31.0"
+WERSJA = "31.1"
 
 
 class Asystent:
@@ -1240,6 +1240,18 @@ class Asystent:
         ttk.Button(ramka, text="Zapisz", command=zapisz).pack(anchor="e", pady=6)
 
     def uruchom(self) -> None:
+        try:      # niższy priorytet w systemie: gdy asystent liczy, Windows najpierw obsługuje grę
+            import ctypes
+            ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x00004000)      # BELOW_NORMAL
+        except Exception:
+            pass
+        try:
+            import mss
+            with mss.mss() as sct:
+                opis = ", ".join(f"{i}: {m['width']}x{m['height']}" for i, m in enumerate(sct.monitors) if i > 0)
+            silnik.log(f"monitory: {opis} · wybrany w ustawieniach: {self.cfg.get('monitor', 1)}")
+        except Exception:
+            pass
         self.root.mainloop()
 
 
