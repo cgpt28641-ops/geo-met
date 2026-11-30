@@ -414,12 +414,33 @@
     const rows = Object.keys(CATS).filter(k => (A.clues[k] || []).length || (B.clues[k] || []).length).map(k => `
       <div class="vs-row"><h3>${CATS[k].icon} ${CATS[k].label}</h3>
         <div class="vs-cols"><div><div class="vs-who">${flag(A.id, 'sm')} ${esc(A.name)}</div>${col(A, k)}</div><div><div class="vs-who">${flag(B.id, 'sm')} ${esc(B.name)}</div>${col(B, k)}</div></div></div>`).join('');
+    // najszybsze różnice: fakty, które się różnią + porady jednego kraju wspominające drugi
+    const rdz = n => fold(n).slice(0, Math.max(4, n.length - 2));
+    const wspomina = (c, inny) => [...(c.tips || []), ...allClues(c).map(x => x[1])].filter(t => fold(t).includes(rdz(inny.name)));
+    const krzyzowe = [...new Set([...wspomina(A, B), ...wspomina(B, A)])].slice(0, 5);
+    const fakt = (ikona, nazwa, a, b) => `<div class="vs-fakt ${a === b ? 'same' : ''}"><small>${ikona} ${nazwa}</small><b>${esc(a)}</b><span>${a === b ? '= to samo' : '≠'}</span><b>${a === b ? '' : esc(b)}</b></div>`;
+    const mojeVs = ggMoje(), wynikVs = c => (mojeVs && mojeVs.k[c.id] && mojeVs.k[c.id].p != null ? mojeVs.k[c.id].txt : null);
+    const szybkie = `<div class="vs-row vs-szybkie"><h3>⚡ Najszybciej odróżnisz po…</h3>
+      ${fakt('🚗', 'Ruch', A.drive === 'L' ? 'lewostronny' : 'prawostronny', B.drive === 'L' ? 'lewostronny' : 'prawostronny')}${fakt('🌐', 'Domena', A.domain || '—', B.domain || '—')}${fakt('📞', 'Kierunkowy', A.phone || '—', B.phone || '—')}
+      ${wynikVs(A) || wynikVs(B) ? fakt('📊', 'Twoja średnia', wynikVs(A) || 'brak rund', wynikVs(B) || 'brak rund') : ''}
+      ${krzyzowe.length ? krzyzowe.map(t => `<div class="tip small">💡 ${esc(t)}</div>`).join('') : '<p class="muted small">Brak gotowej porady porównującej wprost te dwa kraje — porównaj zdjęcia i wskazówki poniżej.</p>'}</div>`;
     $('#compareList').innerHTML = `<div class="vs-wrap">
       <div class="vs-head"><a href="#kraj/${A.id}">${flag(A.id, 'lg')}<b>${esc(A.name)}</b><small>${facts(A)}</small></a><span class="vs-x big">vs</span><a href="#kraj/${B.id}">${flag(B.id, 'lg')}<b>${esc(B.name)}</b><small>${facts(B)}</small></a></div>
-      <div class="vs-tips">${[A, B].map(c => (c.tips || []).map(t => `<div class="tip small">💡 ${esc(t)}</div>`).join('')).join('')}</div>
+      ${szybkie}
+      <div class="vs-tips">${[A, B].map(c => (c.tips || []).filter(t => !krzyzowe.includes(t)).map(t => `<div class="tip small">💡 ${esc(t)}</div>`).join('')).join('')}</div>
+      <div id="vsFoto"></div>
       <button class="btn primary big" id="vsQuiz">🎯 Sprawdź się: rozróżnij ${esc(A.name)} i ${esc(B.name)} (10 pytań)</button>
       ${rows}</div>`;
     $('#vsQuiz').onclick = () => { location.hash = 'quiz'; startQuiz({ pool: [A, B], n: 10, types: ['clue', 'clue', 'photo'], title: `${A.name} vs ${B.name}` }); };
+    // zdjęcia obok siebie: te same rzeczy (słupki, tablice, znaki…) w obu krajach
+    loadJSON('data/gallery.json').then(G => {
+      if (cmpMode !== 'vs' || vsA !== A.id || vsB !== B.id || !$('#vsFoto')) return;
+      const lb = [];
+      const kol = (c, k) => (G[k] || []).filter(x => x[0] === c.id).slice(0, 4).map(x => { lb.push({ src: GH_IMG(x[1]), cap: `${c.name} · ${GAL[k][1]}${x[3] ? ' · ' + x[3] : ''}`, map: x[2] }); return `<button class="gthumb" data-lb="${lb.length - 1}"><img src="${esc(GH_IMG(x[1]))}" alt="" loading="lazy" onerror="this.closest('button')?.remove()" decoding="async">${x[3] ? `<span>${esc(x[3])}</span>` : ''}</button>`; }).join('');
+      const html = Object.keys(GAL).map(k => { const a = kol(A, k), b = kol(B, k); return a && b ? `<div class="vs-row"><h3>${GAL[k][0]} ${GAL[k][1]}</h3><div class="vs-cols"><div><div class="vs-who">${flag(A.id, 'sm')} ${esc(A.name)}</div><div class="vs-foto">${a}</div></div><div><div class="vs-who">${flag(B.id, 'sm')} ${esc(B.name)}</div><div class="vs-foto">${b}</div></div></div></div>` : ''; }).join('');
+      $('#vsFoto').innerHTML = html ? `<h3 class="region-title" style="margin:6px 0 10px">📸 To samo w obu krajach — porównaj zdjęcia</h3><div class="vs-wrap">${html}</div>` : '';
+      bindLightbox($('#vsFoto'), lb);
+    }).catch(() => {});
   }
 
   function renderCompareImg() {
@@ -871,6 +892,7 @@
         <a class="action big game" href="#gra"><span class="ai">🎮</span><b>Zagraj jak w GeoGuessr</b><small>5 zdjęć · zgaduj na mapie · do 25 000 pkt${store.get('graBest', null) != null ? ` · rekord ${store.get('graBest')}` : ''}</small></a>
         <a class="action daily" href="#dzien"><span class="ai">📅</span><b>Wyzwanie dnia</b><small>${store.get('dailyDone', {})[dzisiaj()] ? `✅ dziś: ${fmt(store.get('dailyDone', {})[dzisiaj()].score)} pkt — zobacz ranking` : 'te same 5 zdjęć dla wszystkich · ranking znajomych'}</small></a>
         <a class="action" href="#profil"><span class="ai">📊</span><b>Profil GeoGuessr</b><small>${store.get('ggProfile', []).length ? 'Twoje statystyki z profilu' : 'wklej link do swojego profilu — zobacz swoje statystyki'}</small></a>
+        <a class="action" href="#porownaj/vs/${store.get('vsA', 'ar')}"><span class="ai">🆚</span><b>Odróżnij dwa kraje</b><small>wybierz 2 kraje — różnice, zdjęcia obok siebie i test</small></a>
         <button class="action" id="goPhoto"><span class="ai">📸</span><b>Zgadnij ze zdjęcia</b><small>10 zdjęć, 4 odpowiedzi</small></button>
         <button class="action" id="goMix"><span class="ai">🎲</span><b>Szybki quiz</b><small>10 mieszanych pytań</small></button>
         <button class="action" id="goMistakes" ${mistakes.length ? '' : 'disabled'}><span class="ai">❌</span><b>Moje błędy</b><small>${mistakes.length ? mistakes.length + ' do poprawy' : 'brak — tak trzymaj!'}</small></button>

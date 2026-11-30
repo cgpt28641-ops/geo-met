@@ -609,3 +609,9 @@ a.ggpill{text-decoration:none;color:inherit}a.ggpill:hover{border-color:rgba(127
 .qex-img.wide{grid-column:1/-1;width:min(100%,620px);justify-self:center}
 .qex-img.wide img{aspect-ratio:auto;object-fit:contain}
 :root{--w-zle:#e5484d;--w-sr:#f5b83d;--w-ok:#0fa968}
+.vs-fakt{display:grid;grid-template-columns:110px 1fr auto 1fr;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(127,127,127,.18);font-size:.95rem}
+.vs-fakt small{color:var(--muted)}.vs-fakt span{color:var(--bad);font-weight:800}.vs-fakt.same span{color:var(--muted);font-weight:400;font-size:.8rem}.vs-fakt.same b{font-weight:500}
+.vs-fakt b:last-child{text-align:right}.vs-szybkie .tip{margin-top:8px}
+.vs-foto{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:6px}
+.vs-foto .gthumb img[src$=".svg"]{background:#fff}
+@media (max-width:560px){.vs-fakt{grid-template-columns:86px 1fr auto 1fr;font-size:.85rem}#vsFoto .vs-cols{grid-template-columns:1fr 1fr;gap:8px}}
