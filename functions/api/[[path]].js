@@ -58,9 +58,64 @@ async function noteFailure(env, ip) {
 const cookieHeader = (value, maxAge) =>
   `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
 
-export async function onRequest({ request, env, params }) {
+// ── publiczny profil GeoGuessr ──
+// Strona profilu (geoguessr.com/user/<id>) jest dostępna bez logowania i ma statystyki zapisane w kodzie strony.
+// Pobieramy ją po stronie serwera (przeglądarka nie może — inna domena), wyciągamy liczby i oddajemy jako JSON.
+// Bez logowania, bez ciasteczek; wynik trzymamy w pamięci podręcznej przez 30 minut.
+function czytajProfilGG(html, id) {
+  const liczba = v => (v === '!0' ? true : v === '!1' ? false : v === 'null' ? null : /^-?[\d.]+$/.test(v) ? +v : v.replace(/^"|"$/g, ''));
+  // płaski obiekt o danej nazwie: nazwa:$R[12]={a:1,b:"x"}
+  const blok = (nazwa, tekst = html) => {
+    const m = tekst.match(new RegExp('\\b' + nazwa + ':\\$R\\[\\d+\\]=\\{([^{}]*)\\}'));
+    const o = {};
+    if (m) for (const kv of m[1].split(',')) { const i = kv.indexOf(':'); if (i > 0) o[kv.slice(0, i)] = liczba(kv.slice(i + 1)); }
+    return o;
+  };
+  const pole = (re, tekst = html) => { const m = tekst.match(re); return m ? liczba(m[1]) : null; };
+  const start = html.indexOf('userProfile:');
+  if (start < 0) return null;
+  const u = html.slice(start, start + 4000);
+  if (pole(/userId:"([0-9a-f]{24})"/, u) !== id) return null;
+  const gry = n => { const b = blok(n); return { gry: b.numGamesPlayed || 0, wygrane: b.numWins || 0, procent: Math.round((b.winRatio || 0) * 10000) / 100, srOdlegloscKm: b.avgGuessDistance ? Math.round(b.avgGuessDistance / 1000) : null, bezStraty: b.numFlawlessWins ?? null }; };
+  const medale = [...html.matchAll(/medal:"(Bronze|Silver|Gold|Platinum)"/g)].reduce((a, m) => (a[m[1]] = (a[m[1]] || 0) + 1, a), {});
+  return {
+    id, nick: pole(/nick:"([^"]*)"/, u), kraj: pole(/countryCode:"([a-z]{2})"/, u), dolaczyl: (pole(/created:"([^"]*)"/, u) || '').slice(0, 10),
+    konto: pole(/\btype:"([^"]*)"/, u), klub: pole(/clubName:"([^"]*)"/, u), tytul: pole(/currentTitle:\$R\[\d+\]=\{[^{}]*name:"([^"]*)"/),
+    poziom: pole(/progress:\$R\[\d+\]=\{xp:\d+,level:(\d+)/, u), xp: pole(/progress:\$R\[\d+\]=\{xp:(\d+)/, u),
+    xpPoziomu: pole(/levelXp:(\d+)/, u), xpNastepnego: pole(/nextLevelXp:(\d+)/, u),
+    gry: { rozegrane: pole(/\bgamesPlayed:(\d+)/), rundy: pole(/\broundsPlayed:(\d+)/), sredniWynik: pole(/averageGameScore:(\d+)/), najlepszaGra: pole(/maxGameScore:(\d+)/),
+           najlepszaRunda: pole(/maxRoundScore:(\d+)/), idealneRundy: pole(/perfectRounds:(\d+)/), wyzwania: pole(/challengesPlayed:(\d+)/) },
+    wyzwanieDnia: { seria: pole(/dailyChallengeCurrentStreak:(\d+)/), najlepszaSeria: pole(/dailyChallengeStreak:(\d+)/), sredniWynik: pole(/dailyChallengeAverage:(\d+)/) },
+    pojedynki: { rankingowe: gry('duelsTotal'), ruch: gry('duels'), bezRuchu: gry('duelsNoMove'), nmpz: gry('duelsNmpz'), nierankingowe: gry('unrankedDuelsTotal') },
+    druzynowe: { rankingowe: gry('rankedTeamDuelsTotal'), nierankingowe: gry('teamDuels') },
+    medaleMap: medale, pobrano: new Date().toISOString(),
+  };
+}
+
+async function profilGG(id, request, waitUntil) {
+  const klucz = new Request(new URL('/api/gg/' + id, request.url).toString());
+  const pamiec = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+  if (pamiec) { const trafienie = await pamiec.match(klucz); if (trafienie) return trafienie; }
+  let res;
+  try {
+    res = await fetch('https://www.geoguessr.com/user/' + id, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; GeoMeta)', 'accept-language': 'en' }, redirect: 'follow' });
+  } catch { return json({ error: 'Nie udało się połączyć z GeoGuessr.' }, 502); }
+  if (res.status === 404) return json({ error: 'Nie ma takiego profilu.' }, 404);
+  if (!res.ok) return json({ error: 'GeoGuessr odpowiedział błędem ' + res.status + '.' }, 502);
+  const dane = czytajProfilGG(await res.text(), id);
+  if (!dane) return json({ error: 'Nie udało się odczytać profilu (GeoGuessr mógł zmienić wygląd strony).' }, 502);
+  const odp = json(dane, 200, { 'cache-control': 'public, max-age=1800' });
+  if (pamiec && waitUntil) waitUntil(pamiec.put(klucz, odp.clone()));
+  return odp;
+}
+
+export async function onRequest({ request, env, params, waitUntil }) {
   const path = '/' + [].concat(params.path || []).join('/');
   const method = request.method;
+
+  const gg = path.match(/^\/gg\/([0-9a-f]{24})$/);
+  if (gg && method === 'GET') return profilGG(gg[1], request, waitUntil);
+  if (path.startsWith('/gg/')) return json({ error: 'Nieprawidłowy identyfikator profilu.' }, 400);
 
   // ── publiczne: konfiguracja i wyzwanie dnia (bez logowania) ──
   if (path === '/config') return json({ ranking: !!env.GEOMETA_KV });
