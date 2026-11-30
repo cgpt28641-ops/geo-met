@@ -404,7 +404,10 @@
     store.set('vsA', vsA); store.set('vsB', vsB);
     const opts = sel => C.filter(c => !c.minor || c.id === sel).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
     $('#compareChips').innerHTML = `<div class="vs-pick"><select id="vsA">${opts(vsA)}</select><span class="vs-x">vs</span><select id="vsB">${opts(vsB)}</select></div>`;
-    $('#compareRegions').innerHTML = '<span class="muted small">Często mylone:</span>' + PAIRS.map(([a, b]) => `<button class="chip ${a === vsA && b === vsB ? 'active' : ''}" data-pair="${a}-${b}">${esc(byId[a].name)} – ${esc(byId[b].name)}</button>`).join('');
+    const chipPary = ([a, b]) => `<button class="chip ${(a === vsA && b === vsB) || (a === vsB && b === vsA) ? 'active' : ''}" data-pair="${a}-${b}">${esc(byId[a].name)} – ${esc(byId[b].name)}</button>`;
+    const bliskie = PAIRS.filter(([a, b]) => [a, b].includes(vsA) || [a, b].includes(vsB));
+    $('#compareRegions').innerHTML = `<div class="vs-pary">${bliskie.length ? '<span class="muted small">Często mylone z tymi krajami:</span>' + bliskie.map(chipPary).join('') : ''}
+      <details class="vs-wszystkie"><summary>Wszystkie często mylone pary (${PAIRS.length})</summary><div class="chips">${PAIRS.map(chipPary).join('')}</div></details></div>`;
     $('#vsA').onchange = e => { vsA = e.target.value; renderCompareVs(); };
     $('#vsB').onchange = e => { vsB = e.target.value; renderCompareVs(); };
     $$('[data-pair]').forEach(b => b.onclick = () => { [vsA, vsB] = b.dataset.pair.split('-'); renderCompareVs(); });
@@ -866,14 +869,15 @@
       slabeKraje = moje.slabe.map(o => byId[o.c]);
       const ids = new Set(slabeKraje.map(c => c.id));
       const lekcje = LESSONS.map(l => ({ l, ile: l.countries.filter(c => ids.has(c.id)).length })).filter(x => x.ile && !(L[x.l.id] >= 80)).sort((a, b) => b.ile - a.ile).slice(0, 2);
-      dlaCiebie = `<div class="card dlaciebie"><h2>🎯 Dla Ciebie${nick ? ', ' + esc(nick) : ''}</h2>
-        <p class="muted small">Na podstawie ${fmt(moje.rund)} Twoich rund z GeoGuessr. Tu tracisz najwięcej punktów:</p>
-        <div class="ggpills">${moje.slabe.map(o => `<a class="ggpill" href="#kraj/${o.c}">${flag(o.c, 'sm')} ${esc(byId[o.c].name)} <b class="ggzle">${o.txt}</b></a>`).join('')}</div>
-        <div class="ggrow" style="flex-wrap:wrap;margin-top:12px"><button class="btn primary" id="mojePhoto">📸 Ćwicz zdjęcia z tych krajów</button><button class="btn" id="mojeFc">🃏 Fiszki z tych krajów</button>
-          ${lekcje.map(x => `<a class="btn" href="#lekcja/${x.l.id}">📘 Lekcja: ${esc(x.l.title)}</a>`).join('')}</div>
-        ${moje.mocne.length ? `<p class="muted small" style="margin:12px 0 0">💪 Najlepiej Ci idzie: ${moje.mocne.map(o => `${esc(byId[o.c].name)} (${o.txt})`).join(', ')}. <a href="#profil">Wszystkie statystyki →</a></p>` : ''}</div>`;
-      dlaCiebie = dlaCiebie.replace('</button>\n          ${', '</button>${').replace('<button class="btn" id="mojeFc">', '<button class="btn" id="mojeMapa">🗺️ Pokaż na mapie</button><button class="btn" id="mojeFc">');
-    } else if (moje) dlaCiebie = `<div class="card dlaciebie"><h2>🎯 Dla Ciebie${nick ? ', ' + esc(nick) : ''}</h2><p class="muted small">Mam ${fmt(moje.rund)} Twoich rund, ale na razie żaden kraj nie wypada słabo (potrzeba min. 2 rund w kraju). <a href="#profil">Zobacz statystyki →</a></p></div>`;
+      const top = moje.slabe.slice(0, 5);
+      slabeKraje = top.map(o => byId[o.c]);
+      dlaCiebie = `<div class="card dlaciebie"><div class="dc-head"><h2>🎯 Dla Ciebie${nick ? ', ' + esc(nick) : ''}</h2><a href="#profil">Mój profil i statystyki →</a></div>
+        <p class="muted small">Tu tracisz najwięcej punktów w GeoGuessr (z ${fmt(moje.rund)} Twoich rund):</p>
+        <div class="ggpills">${top.map(o => `<a class="ggpill" href="#kraj/${o.c}">${flag(o.c, 'sm')} ${esc(byId[o.c].name)} <b class="ggzle">${o.txt}</b></a>`).join('')}</div>
+        <div class="dc-btns"><button class="btn primary" id="mojePhoto">📸 Ćwicz te kraje</button><button class="btn" id="mojeFc">🃏 Fiszki</button><button class="btn" id="mojeMapa">🗺️ Mapa moich wyników</button></div>
+        ${lekcje.length ? `<p class="muted small" style="margin:10px 0 0">Polecane lekcje: ${lekcje.map(x => `<a href="#lekcja/${x.l.id}">${esc(x.l.title)}</a>`).join(' · ')}</p>` : ''}</div>`;
+    } else if (moje) dlaCiebie = `<div class="card dlaciebie"><div class="dc-head"><h2>🎯 Dla Ciebie${nick ? ', ' + esc(nick) : ''}</h2><a href="#profil">Mój profil i statystyki →</a></div><p class="muted small" style="margin:0">Mam ${fmt(moje.rund)} Twoich rund, ale żaden kraj nie wypada słabo (potrzeba min. 2 rund w kraju).</p></div>`;
+    else dlaCiebie = `<a class="card dlaciebie dc-polacz" href="#profil"><b>📊 Połącz stronę ze swoim GeoGuessr</b><span class="muted small">Zobacz swoje statystyki i słabe kraje, a strona dobierze ćwiczenia pod Ciebie →</span></a>`;
     $('#v-nauka').innerHTML = `
       <div class="hero hero-sm">
         <h1>Cześć${nick ? ', ' + esc(nick) : ''}! Gotowy na trening? 🌍</h1>
@@ -886,16 +890,19 @@
         <div class="days" title="Ostatnie 14 dni">${days}</div>
       </div>
       ${dlaCiebie}
-      <div class="actions-grid">
-        <a class="action big" href="#lekcja/${nextL.id}"><span class="ai">▶️</span><b>Kontynuuj ścieżkę</b><small>Lekcja: ${esc(nextL.title)} — ${nextL.countries.map(c => esc(c.name)).join(', ')}</small></a>
+      <h3 class="sekcja">📚 Ucz się</h3>
+      <div class="actions-grid cztery">
+        <a class="action glowna" href="#lekcja/${nextL.id}"><span class="ai">▶️</span><b>Kontynuuj ścieżkę</b><small>Lekcja: ${esc(nextL.title)}</small></a>
         <button class="action" id="goReview"><span class="ai">🔁</span><b>Powtórki na dziś</b><small>${dueCount ? dueCount + ' kart czeka' : 'brak zaległych — weź nowe karty'}</small></button>
-        <a class="action big game" href="#gra"><span class="ai">🎮</span><b>Zagraj jak w GeoGuessr</b><small>5 zdjęć · zgaduj na mapie · do 25 000 pkt${store.get('graBest', null) != null ? ` · rekord ${store.get('graBest')}` : ''}</small></a>
-        <a class="action daily" href="#dzien"><span class="ai">📅</span><b>Wyzwanie dnia</b><small>${store.get('dailyDone', {})[dzisiaj()] ? `✅ dziś: ${fmt(store.get('dailyDone', {})[dzisiaj()].score)} pkt — zobacz ranking` : 'te same 5 zdjęć dla wszystkich · ranking znajomych'}</small></a>
-        <a class="action" href="#profil"><span class="ai">📊</span><b>Profil GeoGuessr</b><small>${store.get('ggProfile', []).length ? 'Twoje statystyki z profilu' : 'wklej link do swojego profilu — zobacz swoje statystyki'}</small></a>
-        <a class="action" href="#porownaj/vs/${store.get('vsA', 'ar')}"><span class="ai">🆚</span><b>Odróżnij dwa kraje</b><small>wybierz 2 kraje — różnice, zdjęcia obok siebie i test</small></a>
+        <a class="action" href="#porownaj/vs/${store.get('vsA', 'ar')}"><span class="ai">🆚</span><b>Odróżnij dwa kraje</b><small>różnice i zdjęcia obok siebie</small></a>
+        <button class="action" id="goMistakes" ${mistakes.length ? '' : 'disabled'}><span class="ai">❌</span><b>Moje błędy</b><small>${mistakes.length ? mistakes.length + ' do poprawy' : 'brak — tak trzymaj!'}</small></button>
+      </div>
+      <h3 class="sekcja">🎮 Graj i sprawdzaj się</h3>
+      <div class="actions-grid cztery">
+        <a class="action game" href="#gra"><span class="ai">🎮</span><b>Zagraj jak w GeoGuessr</b><small>5 zdjęć · zgaduj na mapie${store.get('graBest', null) != null ? ` · rekord ${store.get('graBest')}` : ''}</small></a>
+        <a class="action daily" href="#dzien"><span class="ai">📅</span><b>Wyzwanie dnia</b><small>${store.get('dailyDone', {})[dzisiaj()] ? `✅ dziś: ${fmt(store.get('dailyDone', {})[dzisiaj()].score)} pkt` : 'te same 5 zdjęć dla wszystkich'}</small></a>
         <button class="action" id="goPhoto"><span class="ai">📸</span><b>Zgadnij ze zdjęcia</b><small>10 zdjęć, 4 odpowiedzi</small></button>
         <button class="action" id="goMix"><span class="ai">🎲</span><b>Szybki quiz</b><small>10 mieszanych pytań</small></button>
-        <button class="action" id="goMistakes" ${mistakes.length ? '' : 'disabled'}><span class="ai">❌</span><b>Moje błędy</b><small>${mistakes.length ? mistakes.length + ' do poprawy' : 'brak — tak trzymaj!'}</small></button>
       </div>
       <h2 class="vtitle">Ścieżka nauki</h2>
       <p class="lead">Każda lekcja to grupa krajów, które łatwo ze sobą pomylić. Przejrzyj karty, przećwicz fiszki i zalicz test (80%) — nauczysz się je odróżniać.</p>
@@ -1033,9 +1040,9 @@
       ${slabe.length ? `<h3 class="ggsub">📚 Do poćwiczenia</h3><div class="ggpills">${pigulki(slabe, 'ggzle')}</div>` : ''}
       ${!mocne.length && !slabe.length ? '<p class="muted small">Za mało rund, żeby wskazać mocne i słabe kraje — potrzeba co najmniej 2 rund w tym samym kraju.</p>' : ''}
       ${pary.length ? `<h3 class="ggsub">🔀 Najczęściej mylisz</h3><div class="ggpills">${pary.map(x => `<span class="ggpill">${kr(x.c)} → strzelasz ${kr(x.s)} <b>${x.n}×</b></span>`).join('')}</div>` : ''}
-      <h3 class="ggsub">Wszystkie kraje</h3>
+      <details class="ggwiecej"><summary>Wszystkie kraje (${L.length})</summary>
       <div class="ggtablewrap"><table class="ggtable ggkraje"><thead><tr><th>Kraj</th><th>Rundy</th><th>${pkt ? 'Najlepsza' : 'Trafione'}</th><th>${pkt ? 'Średnio' : '%'}</th><th>Odległość</th></tr></thead><tbody>${
-        L.sort((a, b) => b.n - a.n || (b.p ?? -1) - (a.p ?? -1)).map(o => `<tr><td>${kr(o.c)}</td><td><b>${o.n}</b></td><td>${pkt ? (o.np ? fmt(o.mx) : '—') : o.oc ? o.ok + '/' + o.oc : '—'}</td><td><b>${pr(o)}</b></td><td>${km(o.m)}</td></tr>`).join('')}</tbody></table></div>
+        L.sort((a, b) => b.n - a.n || (b.p ?? -1) - (a.p ?? -1)).map(o => `<tr><td>${kr(o.c)}</td><td><b>${o.n}</b></td><td>${pkt ? (o.np ? fmt(o.mx) : '—') : o.oc ? o.ok + '/' + o.oc : '—'}</td><td><b>${pr(o)}</b></td><td>${km(o.m)}</td></tr>`).join('')}</tbody></table></div></details>
       <p class="muted small" style="margin-top:12px">Rundy od ${esc(rundy[0].d < rundy[rundy.length - 1].d ? rundy[0].d : rundy[rundy.length - 1].d || '?')} do ${esc(rundy[0].d < rundy[rundy.length - 1].d ? rundy[rundy.length - 1].d : rundy[0].d || '?')}. ${pkt ? 'Punkty za rundę: 0–5000. Odległość to mediana, czyli typowy strzał.' : '„Trafione” = dobry kraj (a gdy tego nie wiadomo: strzał bliżej niż 250 km).'}</p>
       <div class="ggrow" style="flex-wrap:wrap"><button class="btn" id="ggRundyDel">🗑 Usuń te dane</button></div>${blad ? `<p class="muted">⚠️ ${esc(blad)}</p>` : ''}
       ${jak}
@@ -1074,12 +1081,12 @@
           .map(([n, f]) => `<tr><td>${n}</td>${okresy.map(o => `<td>${f(o[1])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
         : `<p class="muted small">Od dziś strona zapamiętuje Twoje liczby. Przy następnych wizytach zobaczysz tutaj, ile przybyło XP, gier i wygranych od ostatniego razu, z 7 i z 30 dni.</p>`);
       const zn = d.znajomi && d.znajomi.lista && d.znajomi.lista.length ? `<h3 class="ggsub">Znajomi w GeoGuessr${d.znajomi.liczba ? ': ' + liczba(d.znajomi.liczba) : ''}</h3><div class="ggpills">${d.znajomi.lista.map(z => `<span class="ggpill">${z.kraj && byId[z.kraj] ? flag(z.kraj, 'sm') + ' ' : ''}${esc(z.nick)} · poz. <b>${z.poziom}</b></span>`).join('')}</div>` : '';
-      const dodatki = postep + (dokladniej ? `<h3 class="ggsub">Dokładniej</h3><div class="stats4 ggstats">${dokladniej}</div>` : '')
+      const dodatki = postep + '<details class="ggwiecej"><summary>Więcej statystyk</summary>' + (dokladniej ? `<h3 class="ggsub">Dokładniej</h3><div class="stats4 ggstats">${dokladniej}</div>` : '')
         + (znajomi ? `<h3 class="ggsub">Gry ze znajomymi</h3><div class="stats4 ggstats">${znajomi}</div>` : '')
         + (mapy ? `<h3 class="ggsub">Najlepsze wyniki na mapach</h3><div class="ggpills">${mapy}</div>` : '')
         + (wyzw ? `<h3 class="ggsub">Ostatnie wyzwania dnia</h3><div class="ggpills">${wyzw}</div>` : '')
         + (od.liczba != null ? `<h3 class="ggsub">Odznaki: ${liczba(od.liczba)}${medTxt ? ' · medale: ' + medTxt : ''}</h3>` + (ob ? `<p class="small" style="margin:0 0 4px">Ostatnia: <b>${esc(ob.nazwa)}</b> (poziom ${ob.poziom} z ${ob.poziomow}) · ${esc(ob.data)}</p>${ob.cel ? `<div class="progress"><div style="width:${obPost}%"></div></div><small class="muted">do następnego poziomu: ${liczba(ob.postep)} / ${liczba(ob.cel)}</small>` : ''}` : '') : '')
-        + zn
+        + zn + '</details>'
         + (inne.ostatniaWizyta ? `<p class="muted small" style="margin-top:10px">Ostatnio w GeoGuessr: ${esc(inne.ostatniaWizyta)} · konto ${esc(d.konto || '')}</p>` : '');
       const wiersze = tryb('Pojedynki rankingowe', pj.rankingowe && { ...pj.rankingowe, srOdlegloscKm: null }) + tryb('· z poruszaniem', pj.ruch) + tryb('· bez ruchu', pj.bezRuchu) + tryb('· NMPZ', pj.nmpz)
         + tryb('Pojedynki nierankingowe', pj.nierankingowe) + tryb('Drużynowe rankingowe', dr.rankingowe) + tryb('· z poruszaniem', dt.ruch) + tryb('· bez ruchu', dt.bezRuchu) + tryb('· NMPZ', dt.nmpz) + tryb('Drużynowe nierankingowe', dr.nierankingowe);
@@ -1100,12 +1107,14 @@
     };
     const por = '';
     $('#v-profil').innerHTML = `
-      <div class="hero hero-sm"><h1>📊 Profil GeoGuessr</h1><p>Twoje statystyki prosto z publicznego profilu GeoGuessr. Wklej link do swojego profilu — zobaczysz tylko swoje dane.</p></div>
+      <div class="hero hero-sm"><h1>📊 Profil GeoGuessr</h1><p>Twoje statystyki z GeoGuessr i kraje, w których idzie Ci najlepiej i najsłabiej. Widzisz tylko swoje dane.</p></div>
+      ${lista.length ? '<details class="ggzmien"><summary>Zmień profil</summary>' : ''}
       <form class="card ggform" id="ggForm">
         <label for="ggLink"><b>${lista.length ? 'Zmień profil' : 'Link do Twojego profilu'}</b> <span class="muted small">(w GeoGuessr: Profil → skopiuj adres, np. geoguessr.com/user/…)</span></label>
         <div class="ggrow"><input id="ggLink" type="text" inputmode="url" autocomplete="off" placeholder="https://www.geoguessr.com/user/…"><button class="btn primary" type="submit">${lista.length ? 'Zmień' : 'Pokaż'}</button></div>
         ${komunikat ? `<p class="muted">⚠️ ${esc(komunikat)}</p>` : ''}
       </form>
+      ${lista.length ? '</details>' : ''}
       ${lista.map(karta).join('') || '<p class="muted">Nie podano jeszcze profilu.</p>'}
       ${por}
       ${ggKraje()}
