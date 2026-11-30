@@ -842,7 +842,7 @@
         <button class="action" id="goReview"><span class="ai">🔁</span><b>Powtórki na dziś</b><small>${dueCount ? dueCount + ' kart czeka' : 'brak zaległych — weź nowe karty'}</small></button>
         <a class="action big game" href="#gra"><span class="ai">🎮</span><b>Zagraj jak w GeoGuessr</b><small>5 zdjęć · zgaduj na mapie · do 25 000 pkt${store.get('graBest', null) != null ? ` · rekord ${store.get('graBest')}` : ''}</small></a>
         <a class="action daily" href="#dzien"><span class="ai">📅</span><b>Wyzwanie dnia</b><small>${store.get('dailyDone', {})[dzisiaj()] ? `✅ dziś: ${fmt(store.get('dailyDone', {})[dzisiaj()].score)} pkt — zobacz ranking` : 'te same 5 zdjęć dla wszystkich · ranking znajomych'}</small></a>
-        <a class="action" href="#profil"><span class="ai">📊</span><b>Profil GeoGuessr</b><small>${store.get('ggProfile', []).length ? 'statystyki z Twojego profilu i znajomych' : 'wklej link do profilu — zobacz statystyki swoje i znajomych'}</small></a>
+        <a class="action" href="#profil"><span class="ai">📊</span><b>Profil GeoGuessr</b><small>${store.get('ggProfile', []).length ? 'Twoje statystyki z profilu' : 'wklej link do swojego profilu — zobacz swoje statystyki'}</small></a>
         <button class="action" id="goPhoto"><span class="ai">📸</span><b>Zgadnij ze zdjęcia</b><small>10 zdjęć, 4 odpowiedzi</small></button>
         <button class="action" id="goMix"><span class="ai">🎲</span><b>Szybki quiz</b><small>10 mieszanych pytań</small></button>
         <button class="action" id="goMistakes" ${mistakes.length ? '' : 'disabled'}><span class="ai">❌</span><b>Moje błędy</b><small>${mistakes.length ? mistakes.length + ' do poprawy' : 'brak — tak trzymaj!'}</small></button>
@@ -869,20 +869,20 @@
       .catch(() => ({ error: 'Brak połączenia ze stroną.' })).then(d => (ggDane[id] = d));
   }
   function renderProfil(komunikat = '') {
-    const lista = store.get('ggProfile', []);
+    const lista = store.get('ggProfile', []).slice(0, 1);
     const liczba = v => (v == null ? '—' : fmt(v));
     const tryb = (nazwa, t) => (t && t.gry ? `<tr><td>${nazwa}</td><td><b>${liczba(t.gry)}</b></td><td>${liczba(t.wygrane)}</td><td><b>${String(t.procent).replace('.', ',')}%</b></td><td>${t.srOdlegloscKm != null ? liczba(t.srOdlegloscKm) + ' km' : '—'}</td></tr>` : '');
     const karta = p => {
       const d = ggDane[p.id];
-      if (!d) return `<div class="card ggcard"><div class="gghead"><b>${esc(p.nick || p.id)}</b><button class="btn-x" data-ggdel="${p.id}" title="Usuń z listy">✕</button></div><p class="muted">Pobieram…</p></div>`;
-      if (d.error) return `<div class="card ggcard"><div class="gghead"><b>${esc(p.nick || p.id)}</b><button class="btn-x" data-ggdel="${p.id}" title="Usuń z listy">✕</button></div><p class="muted">⚠️ ${esc(d.error)}</p></div>`;
+      if (!d) return `<div class="card ggcard"><div class="gghead"><b>${esc(p.nick || p.id)}</b><button class="btn-x" data-ggdel="${p.id}" title="Usuń">✕</button></div><p class="muted">Pobieram…</p></div>`;
+      if (d.error) return `<div class="card ggcard"><div class="gghead"><b>${esc(p.nick || p.id)}</b><button class="btn-x" data-ggdel="${p.id}" title="Usuń">✕</button></div><p class="muted">⚠️ ${esc(d.error)}</p></div>`;
       const post = d.xpNastepnego > d.xpPoziomu ? Math.max(0, Math.min(100, (d.xp - d.xpPoziomu) / (d.xpNastepnego - d.xpPoziomu) * 100)) : 0;
       const pj = d.pojedynki || {}, dr = d.druzynowe || {}, g = d.gry || {}, w = d.wyzwanieDnia || {};
       const wiersze = tryb('Pojedynki rankingowe', pj.rankingowe && { ...pj.rankingowe, srOdlegloscKm: null }) + tryb('· z poruszaniem', pj.ruch) + tryb('· bez ruchu', pj.bezRuchu) + tryb('· NMPZ', pj.nmpz)
         + tryb('Pojedynki nierankingowe', pj.nierankingowe) + tryb('Drużynowe rankingowe', dr.rankingowe) + tryb('Drużynowe nierankingowe', dr.nierankingowe);
       return `<div class="card ggcard">
         <div class="gghead">${d.kraj ? flag(d.kraj, 'sm') : ''}<b>${esc(d.nick || p.id)}</b><span class="muted">${esc(d.tytul || '')}${d.klub ? ' · klub ' + esc(d.klub) : ''}</span>
-          <a class="muted small" href="https://www.geoguessr.com/user/${d.id}" target="_blank" rel="noopener">profil ↗</a><button class="btn-x" data-ggdel="${d.id}" title="Usuń z listy">✕</button></div>
+          <a class="muted small" href="https://www.geoguessr.com/user/${d.id}" target="_blank" rel="noopener">profil ↗</a><button class="btn-x" data-ggdel="${d.id}" title="Usuń">✕</button></div>
         <div class="gglevel"><b>Poziom ${liczba(d.poziom)}</b><div class="progress"><div style="width:${post}%"></div></div><small class="muted">${liczba(d.xp - d.xpPoziomu)} / ${liczba(d.xpNastepnego - d.xpPoziomu)} XP · w GeoGuessr od ${esc((d.dolaczyl || '').slice(0, 7))}</small></div>
         <div class="stats4 ggstats">
           <div class="stat"><b>${liczba(g.sredniWynik)}</b><small>średni wynik gry</small></div>
@@ -894,28 +894,23 @@
         <p class="muted small">📅 Wyzwanie dnia: seria ${liczba(w.seria)} ${w.seria === 1 ? 'dzień' : 'dni'} (najlepsza ${liczba(w.najlepszaSeria)}), średnio ${liczba(w.sredniWynik)} pkt${pj.rankingowe && pj.rankingowe.bezStraty ? ` · pojedynki wygrane bez straty życia: ${liczba(pj.rankingowe.bezStraty)}` : ''}</p>
       </div>`;
     };
-    const gotowe = lista.map(p => ggDane[p.id]).filter(d => d && !d.error);
-    const por = gotowe.length >= 2 ? `<h2 class="vtitle">Porównanie</h2><div class="card ggtablewrap"><table class="ggtable"><thead><tr><th></th>${gotowe.map(d => `<th>${esc(d.nick)}</th>`).join('')}</tr></thead><tbody>${[
-      ['Poziom', d => d.poziom], ['Średni wynik gry', d => d.gry.sredniWynik], ['Najlepsza gra', d => d.gry.najlepszaGra], ['Rund za 5000 pkt', d => d.gry.idealneRundy],
-      ['Pojedynki rankingowe: gry', d => d.pojedynki.rankingowe.gry], ['Pojedynki rankingowe: % wygranych', d => d.pojedynki.rankingowe.procent],
-      ['Drużynowe rankingowe: % wygranych', d => d.druzynowe.rankingowe.procent], ['Wyzwanie dnia: średni wynik', d => d.wyzwanieDnia.sredniWynik],
-    ].map(([n, f]) => { const v = gotowe.map(f), mx = Math.max(...v.map(x => +x || 0)); return `<tr><td>${n}</td>${v.map(x => `<td>${(+x || 0) === mx && mx > 0 && v.filter(y => (+y || 0) === mx).length === 1 ? '<b class="ggbest">' : '<b>'}${x == null ? '—' : String(typeof x === 'number' && !Number.isInteger(x) ? x : fmt(x)).replace('.', ',')}</b></td>`).join('')}</tr>`; }).join('')}</tbody></table></div>` : '';
+    const por = '';
     $('#v-profil').innerHTML = `
-      <div class="hero hero-sm"><h1>📊 Profil GeoGuessr</h1><p>Statystyki prosto z publicznego profilu GeoGuessr. Wklej link do swojego profilu, dodaj znajomych i porównajcie się.</p></div>
+      <div class="hero hero-sm"><h1>📊 Profil GeoGuessr</h1><p>Twoje statystyki prosto z publicznego profilu GeoGuessr. Wklej link do swojego profilu — zobaczysz tylko swoje dane.</p></div>
       <form class="card ggform" id="ggForm">
-        <label for="ggLink"><b>Link do profilu</b> <span class="muted small">(w GeoGuessr: Profil → skopiuj adres, np. geoguessr.com/user/…)</span></label>
-        <div class="ggrow"><input id="ggLink" type="text" inputmode="url" autocomplete="off" placeholder="https://www.geoguessr.com/user/…"><button class="btn primary" type="submit">Dodaj</button></div>
+        <label for="ggLink"><b>${lista.length ? 'Zmień profil' : 'Link do Twojego profilu'}</b> <span class="muted small">(w GeoGuessr: Profil → skopiuj adres, np. geoguessr.com/user/…)</span></label>
+        <div class="ggrow"><input id="ggLink" type="text" inputmode="url" autocomplete="off" placeholder="https://www.geoguessr.com/user/…"><button class="btn primary" type="submit">${lista.length ? 'Zmień' : 'Pokaż'}</button></div>
         ${komunikat ? `<p class="muted">⚠️ ${esc(komunikat)}</p>` : ''}
       </form>
-      ${lista.map(karta).join('') || '<p class="muted">Nie dodano jeszcze żadnego profilu.</p>'}
+      ${lista.map(karta).join('') || '<p class="muted">Nie podano jeszcze profilu.</p>'}
       ${por}
-      <p class="muted small">Dane odświeżają się co ok. 30 minut. Lista profili jest zapisana tylko w tej przeglądarce. Strona czyta wyłącznie to, co GeoGuessr pokazuje publicznie — bez logowania.</p>`;
+      <p class="muted small">Dane odświeżają się co ok. 30 minut. Twój profil jest zapamiętany tylko w tej przeglądarce — każdy, kto wejdzie na stronę, wkleja własny link i widzi wyłącznie swoje statystyki. Strona czyta wyłącznie to, co GeoGuessr pokazuje publicznie — bez logowania.</p>`;
     $('#ggForm').onsubmit = e => {
       e.preventDefault();
       const m = $('#ggLink').value.trim().toLowerCase().match(/[0-9a-f]{24}/);
       if (!m) return renderProfil('To nie wygląda na link do profilu. Powinien zawierać 24 znaki identyfikatora, np. geoguessr.com/user/62c5a0…');
       const l = store.get('ggProfile', []);
-      if (!l.some(p => p.id === m[0])) { l.push({ id: m[0] }); store.set('ggProfile', l); }
+      if (!l.length || l[0].id !== m[0]) store.set('ggProfile', [{ id: m[0] }]);
       renderProfil();
     };
     $$('[data-ggdel]').forEach(b => b.onclick = () => { store.set('ggProfile', store.get('ggProfile', []).filter(p => p.id !== b.dataset.ggdel)); delete ggDane[b.dataset.ggdel]; renderProfil(); });
